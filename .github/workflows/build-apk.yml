@@ -28,12 +28,22 @@ jobs:
           mkdir -p "$SDK_DIR/licenses"
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          printf "\n601085b94cd77f0b54ff86406957099ebe79c4d6\n" > "$SDK_DIR/licenses/android-googletv-license"
+          printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n" > "$SDK_DIR/licenses/google-gdk-license"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-37" > /dev/null 2>&1 || true
           fi
+          echo "Installed platforms:"
+          ls -1 "$SDK_DIR/platforms" || true
 
-      - name: Prepare debug keystore
+      - name: Prepare keystore and env
         run: |
+          if [ ! -f .env ]; then
+            [ -f .env.example ] && cp .env.example .env || touch .env
+          fi
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           else
@@ -45,14 +55,20 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          set -o pipefail
           if [ -f ./gradlew ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            GRADLE_CMD="./gradlew"
           else
             GRADLE_VERSION="9.3.1"
             curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip
             unzip -q /tmp/gradle.zip -d /tmp
-            "/tmp/gradle-${GRADLE_VERSION}/bin/gradle" :app:assembleDebug --no-daemon --stacktrace
+            GRADLE_CMD="/tmp/gradle-${GRADLE_VERSION}/bin/gradle"
+          fi
+          if ! $GRADLE_CMD :app:assembleDebug --no-daemon --no-configuration-cache --console=plain 2>&1 | tee /tmp/gradle.log; then
+            echo "================ SHORT ERROR SUMMARY ================"
+            grep -nE "FAILURE:|What went wrong:|Caused by:|> .*|e: file:|ERROR:|Could not |Failed to " /tmp/gradle.log | tail -n 35 || tail -n 35 /tmp/gradle.log
+            exit 1
           fi
 
       - name: Upload APK artifact
