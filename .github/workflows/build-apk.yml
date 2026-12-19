@@ -36,10 +36,10 @@ jobs:
             "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null 2>&1 || true
             "$SDKMANAGER" "platforms;android-37" > /dev/null 2>&1 || true
           fi
-          echo "Installed platforms:"
-          ls -1 "$SDK_DIR/platforms" || true
 
-      - name: Prepare keystore and env
+      - name: Prepare keystore, env, and optional Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -f .env ]; then
             [ -f .env.example ] && cp .env.example .env || touch .env
@@ -51,6 +51,36 @@ jobs:
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ -n "$GOOGLE_SERVICES_JSON" ] && [ ! -f app/google-services.json ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          echo "=== Checked project resources ==="
+          ls -la app/ app/src/main/res/values/ app/src/main/res/font/ 2>&1 || true
+          if [ ! -f app/google-services.json ]; then
+            echo "WARNING: app/google-services.json not found in repo; creating CI placeholder string so compilation succeeds."
+            echo "Add GitHub secret GOOGLE_SERVICES_JSON for working Google Sign-In & Firestore."
+            mkdir -p app/src/debug/res/values
+            cat << 'EOF' > app/src/debug/res/values/ci_firebase_placeholder.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false"></string>
+          </resources>
+          EOF
+          fi
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            mkdir -p app/src/debug/res/values
+            cat << 'EOF' > app/src/debug/res/values/ci_db_placeholder.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="firestore_database_id" translatable="false">ai-studio-placeholder</string>
+          </resources>
+          EOF
+          fi
+          if [ ! -f app/src/main/res/font/rubik.ttf ] || [ ! -f app/src/main/res/font/nunito.ttf ]; then
+            mkdir -p app/src/main/res/font
+            curl -fsSL "https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-B4iFV0Uw.ttf" -o app/src/main/res/font/rubik.ttf || true
+            curl -fsSL "https://fonts.gstatic.com/s/nunito/v32/XRXI3I6Li01BKofiOc5wtlZ2di8HDLshdTQ3ig.ttf" -o app/src/main/res/font/nunito.ttf || true
           fi
 
       - name: Build Debug APK
@@ -66,8 +96,8 @@ jobs:
             GRADLE_CMD="/tmp/gradle-${GRADLE_VERSION}/bin/gradle"
           fi
           if ! $GRADLE_CMD :app:assembleDebug --no-daemon --no-configuration-cache --console=plain 2>&1 | tee /tmp/gradle.log; then
-            echo "================ SHORT ERROR SUMMARY ================"
-            grep -nE "FAILURE:|What went wrong:|Caused by:|> .*|e: file:|ERROR:|Could not |Failed to " /tmp/gradle.log | tail -n 35 || tail -n 35 /tmp/gradle.log
+            echo "================ KOTLIN / BUILD ERRORS ================"
+            grep -nE "^e: |UNRESOLVED_REFERENCE|Unresolved reference" /tmp/gradle.log | head -n 30 || tail -n 30 /tmp/gradle.log
             exit 1
           fi
 
