@@ -1,0 +1,206 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.GameCatalog
+import com.example.model.UserProfile
+import com.example.ui.components.ScreenTopBar
+import com.example.ui.theme.CyanElectric
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.IndigoCard
+import com.example.ui.theme.IndigoDeep
+import com.example.ui.theme.MintBright
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextWhite
+
+@Composable
+fun CharacterScreen(
+    profile: UserProfile?,
+    onDragRotate: (dx: Float, dy: Float) -> Unit,
+    onEquipChar: (String) -> Unit,
+    onEquipColor: (String) -> Unit,
+    onEquipAccessory: (String) -> Unit,
+    onOpenShop: () -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+
+    val selectedCharId = profile?.selectedCharId ?: "fox"
+    val selectedColorHex = profile?.shirtColorHex ?: "#FF6B35"
+    val selectedAccId = profile?.accessoryId ?: "none"
+    val ownedChars = profile?.unlockedChars ?: GameCatalog.starterCharIds
+    val ownedAcc = profile?.unlockedAccessories ?: listOf("none")
+    val activeChar = GameCatalog.characterById(selectedCharId)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+            ScreenTopBar(title = "Персонаж", coins = profile?.coins ?: 0L, onBack = onBack)
+        }
+
+        // Interactive 360° swipe zone showing the live 3D character!
+        Box(
+            modifier = Modifier
+                .weight(0.45f)
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDragRotate(dragAmount.x, dragAmount.y)
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                color = IndigoDeep.copy(alpha = 0.66f),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.padding(bottom = 10.dp)
+            ) {
+                Text(
+                    text = "${activeChar.emoji} ${activeChar.nameRu} • Свайпните для вращения",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CyanElectric,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.weight(0.55f).fillMaxWidth(),
+            color = IndigoDeep.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 15 Characters
+                Text("Герои (${ownedChars.size}/15)", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(GameCatalog.characters) { ch ->
+                        val owned = ownedChars.contains(ch.id)
+                        val active = selectedCharId == ch.id
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (active) IndigoCard else Color(0xFF1A1742),
+                            modifier = Modifier
+                                .border(if (active) 2.dp else 1.dp, if (active) MintBright else GlassBorder, RoundedCornerShape(16.dp))
+                                .clickable { if (owned) onEquipChar(ch.id) else onOpenShop() }
+                                .testTag("char_pick_${ch.id}")
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(ch.emoji, fontSize = 24.sp)
+                                    Text(ch.nameRu, style = MaterialTheme.typography.labelSmall, color = if (owned) TextWhite else TextMuted)
+                                }
+                                if (!owned) {
+                                    Icon(
+                                        Icons.Default.Lock,
+                                        contentDescription = "Закрыто",
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.align(Alignment.TopEnd).size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 12 Outfit Colors (free!)
+                Text("Цвет одежды", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(GameCatalog.shirtColors) { opt ->
+                        val active = selectedColorHex.equals(opt.hex, ignoreCase = true)
+                        val c = Color(GameCatalog.parseColorInt(opt.hex))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .border(if (active) 3.5.dp else 1.5.dp, if (active) MintBright else Color.White.copy(alpha = 0.45f), CircleShape)
+                                .clickable { onEquipColor(opt.hex) }
+                                .testTag("color_pick_${opt.hex.removePrefix("#")}")
+                        )
+                    }
+                }
+
+                // 8 Accessories
+                Text("Аксессуары", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(GameCatalog.accessories) { acc ->
+                        val owned = ownedAcc.contains(acc.id)
+                        val active = selectedAccId == acc.id
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) IndigoCard else Color(0xFF1A1742),
+                            modifier = Modifier
+                                .border(if (active) 2.dp else 1.dp, if (active) CyanElectric else GlassBorder, RoundedCornerShape(14.dp))
+                                .clickable { if (owned) onEquipAccessory(acc.id) else onOpenShop() }
+                                .testTag("acc_pick_${acc.id}")
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(acc.emoji, fontSize = 20.sp)
+                                    Text(acc.nameRu, style = MaterialTheme.typography.labelSmall, color = if (owned) TextWhite else TextMuted)
+                                }
+                                if (!owned) {
+                                    Icon(Icons.Default.Lock, contentDescription = "Закрыто", tint = TextWhite, modifier = Modifier.align(Alignment.TopEnd).size(13.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}

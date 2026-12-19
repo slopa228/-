@@ -1,0 +1,107 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private progression, wallet, cosmetics, and match statistics for a player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Player nickname shown in matches and leaderboard." },
+        "coins": { "type": "integer", "description": "Soft currency balance." },
+        "wins": { "type": "integer", "description": "Total match victories." },
+        "losses": { "type": "integer", "description": "Total match defeats." },
+        "foundTotal": { "type": "integer", "description": "Total hiders found as seeker." },
+        "selectedCharId": { "type": "string", "description": "Equipped cartoon 3D character ID." },
+        "shirtColorHex": { "type": "string", "description": "Equipped outfit color hex (#RRGGBB)." },
+        "accessoryId": { "type": "string", "description": "Equipped 3D accessory ID." },
+        "unlockedChars": { "type": "array", "description": "List of owned character IDs (max 30)." },
+        "unlockedAccessories": { "type": "array", "description": "List of owned accessory IDs (max 30)." },
+        "dailyStreak": { "type": "integer", "description": "Daily login reward streak day (0..7)." },
+        "lastDailyClaimDay": { "type": "integer", "description": "Epoch day index of last daily reward claim." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of profile creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last profile update." }
+      },
+      "required": ["userId", "displayName", "coins", "wins", "losses", "foundTotal", "selectedCharId", "shirtColorHex", "accessoryId", "unlockedChars", "unlockedAccessories", "dailyStreak", "lastDailyClaimDay", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public leaderboard ranking row for signed-in players.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Player nickname." },
+        "wins": { "type": "integer", "description": "Total match victories." },
+        "losses": { "type": "integer", "description": "Total match defeats." },
+        "coins": { "type": "integer", "description": "Current coin count." },
+        "selectedCharId": { "type": "string", "description": "Equipped character ID for avatar display." },
+        "publicEntry": { "type": "boolean", "description": "Always true so leaderboard queries match rules." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last sync." }
+      },
+      "required": ["userId", "displayName", "wins", "losses", "coins", "selectedCharId", "publicEntry", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Online Hide and Seek multiplayer match room (4-12 players).",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "6-character uppercase room code matching document ID." },
+        "hostId": { "type": "string", "description": "UID of the room host." },
+        "mapId": { "type": "string", "enum": ["SCHOOL", "HOUSE", "CITY", "FOREST", "FACTORY", "MALL"], "description": "Selected 3D map ID." },
+        "status": { "type": "string", "enum": ["WAITING", "HIDING", "SEEKING", "FINISHED"], "description": "Current round state." },
+        "openMatch": { "type": "boolean", "description": "True if eligible for quick random matchmaking." },
+        "maxPlayers": { "type": "integer", "description": "Maximum players allowed (4..12)." },
+        "roundNumber": { "type": "integer", "description": "Current round number." },
+        "seekerId": { "type": "string", "description": "UID of the current seeker player." },
+        "phaseEndsAtMs": { "type": "integer", "description": "Epoch ms when current phase ends." },
+        "winnerSide": { "type": "string", "enum": ["", "SEEKER", "HIDERS"], "description": "Round winner." },
+        "playerCount": { "type": "integer", "description": "Number of human players currently joined." },
+        "memberUids": { "type": "array", "description": "UIDs of players in the room (max 12)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of room creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last room update." }
+      },
+      "required": ["roomCode", "hostId", "mapId", "status", "openMatch", "maxPlayers", "roundNumber", "seekerId", "phaseEndsAtMs", "winnerSide", "playerCount", "memberUids", "createdAt", "updatedAt"]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Real-time 3D transform and game state for a player inside a match room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID." },
+        "displayName": { "type": "string", "description": "Player nickname." },
+        "charId": { "type": "string", "description": "Character skin ID." },
+        "shirtColorHex": { "type": "string", "description": "Outfit color hex (#RRGGBB)." },
+        "accessoryId": { "type": "string", "description": "Equipped accessory ID." },
+        "role": { "type": "string", "enum": ["HIDER", "SEEKER"], "description": "Assigned role in round." },
+        "found": { "type": "boolean", "description": "True if hider has been caught." },
+        "hiddenInSpot": { "type": "boolean", "description": "True if player is inside a hiding spot." },
+        "crouching": { "type": "boolean", "description": "True while crouching." },
+        "moving": { "type": "boolean", "description": "True while walking or running." },
+        "running": { "type": "boolean", "description": "True while sprinting." },
+        "posX": { "type": "number", "description": "World X coordinate." },
+        "posY": { "type": "number", "description": "World Y coordinate." },
+        "posZ": { "type": "number", "description": "World Z coordinate." },
+        "yaw": { "type": "number", "description": "Facing yaw angle in degrees." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last state sync." }
+      },
+      "required": ["userId", "displayName", "charId", "shirtColorHex", "accessoryId", "role", "found", "hiddenInSpot", "crouching", "moving", "running", "posX", "posY", "posZ", "yaw", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private player profile, wallet, unlocked skins, and stats."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "LeaderboardEntry" },
+      "description": "Public leaderboard entries queried by authenticated players."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "GameRoom" },
+      "description": "Online Hide and Seek game rooms keyed by 6-character code."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "RoomPlayer" },
+      "description": "Per-player real-time 3D position and round status inside a room."
+    }
+  }
+}

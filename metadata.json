@@ -1,0 +1,6 @@
+{
+  "name": "Прятки 3D",
+  "description": "Онлайн 3D-игра в прятки от третьего лица с 6 картами, 15 мультяшными персонажами, комнатами по коду, магазином скинов, ежедневными наградами и таблицей лидеров.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
