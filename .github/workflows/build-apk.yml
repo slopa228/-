@@ -52,7 +52,7 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          if [ -n "$GOOGLE_SERVICES_JSON" ] && [ ! -f app/google-services.json ]; then
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
           echo "=== Checked project resources ==="
@@ -73,7 +73,7 @@ jobs:
             cat << 'EOF' > app/src/debug/res/values/ci_db_placeholder.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <string name="firestore_database_id" translatable="false">ai-studio-placeholder</string>
+              <string name="firestore_database_id" translatable="false">ai-studio-android-3d-1a708120-e532-4084-b62f-6a76fceaf3e5</string>
           </resources>
           EOF
           fi
