@@ -61,14 +61,24 @@ import com.example.ui.screens.MapSelectScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShopScreen
 import com.example.ui.theme.CyanElectric
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.IndigoCard
 import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.PryatkiTheme
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
 import com.example.viewmodel.GameViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,6 +94,63 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
+    val context = LocalContext.current
+    val firebaseReady = remember(context) {
+        try {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    if (!firebaseReady) {
+        val previewEngine = remember { GameEngineState(AudioEngine()).apply { renderMode = RenderMode.MENU } }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(IndigoDeep),
+            contentAlignment = Alignment.Center
+        ) {
+            Game3DViewport(engineState = previewEngine, modifier = Modifier.fillMaxSize())
+            Surface(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .border(1.5.dp, GlassBorder, RoundedCornerShape(28.dp)),
+                shape = RoundedCornerShape(28.dp),
+                color = IndigoCard.copy(alpha = 0.92f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Прятки 3D",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = TextWhite,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Не найден конфиг Firebase (google-services.json).",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CyanElectric,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Эта сборка с GitHub была сделана без секрета GOOGLE_SERVICES_JSON. Добавьте содержимое app/google-services.json в Settings → Secrets and variables → Actions и пересоберите APK, чтобы заработали вход через Google и онлайн-игра.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        return
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {

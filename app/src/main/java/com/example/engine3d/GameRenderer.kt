@@ -49,7 +49,9 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         void main() {
             vec4 worldPos = uModel * vec4(aPos, 1.0);
             gl_Position = uMvp * vec4(aPos, 1.0);
-            vNormal = normalize(mat3(uModel) * aNormal);
+            mat3 normalMat = mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz);
+            vec3 n = normalMat * aNormal;
+            vNormal = dot(n, n) > 0.0001 ? normalize(n) : vec3(0.0, 1.0, 0.0);
             vColor = aColor;
             vDist = gl_Position.w;
         }
@@ -67,10 +69,11 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         uniform vec3 uTint;
         void main() {
             vec3 sunDir = normalize(vec3(0.48, 0.82, 0.36));
-            float diff = max(dot(normalize(vNormal), sunDir), 0.0);
+            vec3 n = dot(vNormal, vNormal) > 0.0001 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
+            float diff = max(dot(n, sunDir), 0.0);
             // Stylized cartoon two-tone lighting + hemisphere ambient
             float toonDiff = diff * 0.62 + 0.38;
-            float hemi = (vNormal.y * 0.5 + 0.5) * 0.18;
+            float hemi = (n.y * 0.5 + 0.5) * 0.18;
             vec3 lit = vColor * uTint * (toonDiff + hemi);
             float fogFactor = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
             vec3 finalRgb = mix(lit, uFogColor, fogFactor);
