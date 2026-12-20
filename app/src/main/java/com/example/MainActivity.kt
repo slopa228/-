@@ -377,14 +377,40 @@ fun Game3DViewport(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    val currentScale by androidx.compose.runtime.rememberUpdatedState(graphicsQuality.renderScale)
+
+    fun applySurfaceScale(view: GLSurfaceView, w: Int, h: Int, scale: Float) {
+        if (w <= 0 || h <= 0) return
+        if (scale >= 0.99f) {
+            view.holder.setSizeFromLayout()
+        } else {
+            val targetW = (w * scale).toInt().coerceAtLeast(320)
+            val targetH = (h * scale).toInt().coerceAtLeast(240)
+            view.holder.setFixedSize(targetW, targetH)
+        }
+    }
 
     LaunchedEffect(graphicsQuality, glViewRef) {
-        val scale = graphicsQuality.renderScale
-        glViewRef?.post {
-            val view = glViewRef ?: return@post
-            if (view.width > 0 && view.height > 0) {
-                view.holder.setFixedSize((view.width * scale).toInt().coerceAtLeast(320), (view.height * scale).toInt().coerceAtLeast(240))
+        val view = glViewRef ?: return@LaunchedEffect
+        view.post {
+            applySurfaceScale(view, view.width, view.height, graphicsQuality.renderScale)
+        }
+    }
+
+    DisposableEffect(glViewRef) {
+        val view = glViewRef
+        val layoutListener = android.view.View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val newW = right - left
+            val newH = bottom - top
+            val oldW = oldRight - oldLeft
+            val oldH = oldBottom - oldTop
+            if ((newW != oldW || newH != oldH) && v is GLSurfaceView) {
+                v.post { applySurfaceScale(v, newW, newH, currentScale) }
             }
+        }
+        view?.addOnLayoutChangeListener(layoutListener)
+        onDispose {
+            view?.removeOnLayoutChangeListener(layoutListener)
         }
     }
 

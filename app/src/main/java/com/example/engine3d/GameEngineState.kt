@@ -326,8 +326,9 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         }
 
         val nowMs = System.currentTimeMillis()
-        val remainingMs = (phaseEndsAtMs - nowMs).coerceAtLeast(0L)
-        val remainingSec = ((remainingMs + 999L) / 1000L).toInt()
+        var remainingMs = (phaseEndsAtMs - nowMs).coerceAtLeast(0L)
+        var remainingSec = ((remainingMs + 999L) / 1000L).toInt()
+        var justEnteredSeeking = false
 
         // Countdown audio ticks
         if (phase == "HIDING" && remainingSec in 1..5 && remainingSec != lastCountdownSec) {
@@ -337,6 +338,9 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         if (phase == "HIDING" && remainingMs <= 0L) {
             phase = "SEEKING"
             phaseEndsAtMs = nowMs + 300_000L // 5 minutes!
+            remainingMs = 300_000L
+            remainingSec = 300
+            justEnteredSeeking = true
             audioEngine.playHorn()
             showBanner("ПОИСКИ НАЧАЛИСЬ!")
             onPhaseChangedToSeeking?.invoke()
@@ -493,7 +497,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         val foundCount = hiders.count { it.found }
         val totalHiders = hiders.size.coerceAtLeast(1)
 
-        if (!roundEndFired && phase == "SEEKING") {
+        if (!roundEndFired && phase == "SEEKING" && !justEnteredSeeking) {
             if (foundCount >= totalHiders) {
                 finishRound("SEEKER", foundCount, totalHiders)
             } else if (remainingMs <= 0L) {

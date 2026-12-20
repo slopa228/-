@@ -438,7 +438,12 @@ class GameViewModel(
                         beginLocalMatchSimulation(updated)
                     } else if (updated.status == "SEEKING" && engineState.phase == "HIDING") {
                         engineState.phase = "SEEKING"
-                        engineState.phaseEndsAtMs = updated.phaseEndsAtMs
+                        val now = System.currentTimeMillis()
+                        engineState.phaseEndsAtMs = if (updated.phaseEndsAtMs > now + 5_000L) {
+                            updated.phaseEndsAtMs
+                        } else {
+                            now + 300_000L
+                        }
                         audioEngine.playHorn()
                         engineState.showBanner("ПОИСКИ НАЧАЛИСЬ!")
                     } else if (updated.status == "FINISHED" && engineState.phase != "FINISHED") {
