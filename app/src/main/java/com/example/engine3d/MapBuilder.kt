@@ -62,6 +62,22 @@ object MapBuilder {
         spots += HidingSpot(spots.size, x, 0f, z, "Шкафчик")
     }
 
+    private fun MeshBuilder.addCoverSpot(
+        colliders: MutableList<ColliderBox>,
+        spots: MutableList<HidingSpot>,
+        x: Float, baseY: Float, z: Float,
+        sx: Float, sy: Float, sz: Float,
+        color: Int, label: String, markerColor: Int = 0xFF00E5FF.toInt(),
+        withRoofTrim: Boolean = false
+    ) {
+        addSolidBox(colliders, x, baseY, z, sx, sy, sz, color)
+        if (withRoofTrim) {
+            addBox(x, baseY + sy + 0.08f, z, sx + 0.2f, 0.14f, sz + 0.2f, 0xFF1E293B.toInt())
+        }
+        addDisc(x, baseY + 0.03f, z + sz * 0.55f, 0.62f, markerColor, 10)
+        spots += HidingSpot(spots.size, x, baseY, z, label)
+    }
+
     private fun MeshBuilder.addDesk(colliders: MutableList<ColliderBox>, x: Float, z: Float, topColor: Int = 0xFFD99B66.toInt()) {
         addSolidBox(colliders, x, 0.85f, z, 1.8f, 0.14f, 1.0f, topColor)
         addBox(x - 0.75f, 0.42f, z - 0.35f, 0.12f, 0.85f, 0.12f, 0xFF475569.toInt())
@@ -138,10 +154,12 @@ object MapBuilder {
         mb.addSolidBox(cols, 18f, 0f, -10f, 2.0f, 1.5f, 2.0f, 0xFF3B82F6.toInt())
         spots += HidingSpot(spots.size, 18f, 0f, -10f, "Ящик с мячами")
         // Extra trophy cabinet & gym corner alcove
-        mb.addSolidBox(cols, 2f, 0f, -17.5f, 2.2f, 2.6f, 1.3f, 0xFFF59E0B.toInt())
-        spots += HidingSpot(spots.size, 2f, 0f, -17.5f, "Витрина кубков")
-        mb.addSolidBox(cols, 20.5f, 0f, 15.5f, 2.0f, 1.8f, 1.6f, 0xFFA855F7.toInt())
-        spots += HidingSpot(spots.size, 20.5f, 0f, 15.5f, "Под трибуной")
+        mb.addCoverSpot(cols, spots, 2f, 0f, -17.5f, 2.2f, 2.6f, 1.3f, 0xFFF59E0B.toInt(), "Витрина кубков", 0xFFFACC15.toInt(), true)
+        mb.addCoverSpot(cols, spots, 20.5f, 0f, 15.5f, 2.0f, 1.8f, 1.6f, 0xFFA855F7.toInt(), "Под трибуной", 0xFFC084FC.toInt())
+        // More secret school hiding spots: library bookcase, stage curtain, boiler cabinet
+        mb.addCoverSpot(cols, spots, -21f, 0f, 15.5f, 2.4f, 2.8f, 1.4f, 0xFF92400E.toInt(), "Книжный шкаф", 0xFF38BDF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, 10f, 0f, -17.5f, 2.2f, 2.4f, 1.4f, 0xFFB91C1C.toInt(), "За кулисами", 0xFFFF4D6D.toInt(), true)
+        mb.addCoverSpot(cols, spots, -2f, 0f, 17.5f, 2.2f, 1.9f, 1.5f, 0xFF475569.toInt(), "Стол учителя", 0xFF22C55E.toInt())
         // Potted plants
         listOf(-22f to 0f, 5f to 0f, 21f to -14f, 21f to 14f).forEach { (px, pz) ->
             mb.addCylinder(px, 0f, pz, 0.55f, 0.7f, 0xFFB45309.toInt(), 8)
@@ -226,12 +244,22 @@ object MapBuilder {
         spots += HidingSpot(spots.size, -6f, 0f, 10f, "Сундук")
 
         // Attic boxes
-        mb.addSolidBox(cols, -17f, 3.2f, -15f, 1.8f, 1.6f, 1.8f, 0xFFD97706.toInt())
-        spots += HidingSpot(spots.size, -17f, 3.2f, -15f, "Чердак")
-        mb.addSolidBox(cols, -12f, 3.2f, -16f, 2.0f, 1.5f, 1.8f, 0xFFEA580C.toInt())
+        mb.addCoverSpot(cols, spots, -17f, 3.2f, -15f, 1.8f, 1.6f, 1.8f, 0xFFD97706.toInt(), "Чердак", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, -12f, 3.2f, -16f, 2.0f, 1.5f, 1.8f, 0xFFEA580C.toInt(), "Коробки чердака", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, -8f, 3.2f, -14.5f, 1.6f, 1.7f, 1.6f, 0xFFB45309.toInt(), "Чемодан", 0xFF38BDF8.toInt())
         // Dining table
-        mb.addSolidBox(cols, 14f, 0f, -3f, 3.2f, 1.0f, 2.0f, 0xFFD97706.toInt())
-        spots += HidingSpot(spots.size, 14f, 0f, -3f, "Под столом")
+        mb.addCoverSpot(cols, spots, 14f, 0f, -3f, 3.2f, 1.0f, 2.0f, 0xFFD97706.toInt(), "Под столом")
+        // More rich house spots: fireplace, laundry, bathroom, under stairs, bookshelf, porch bush, fridge, hall bench, attic dormer
+        mb.addCoverSpot(cols, spots, 18.8f, 0f, 10f, 1.8f, 2.8f, 2.2f, 0xFF78716C.toInt(), "Камин", 0xFFFF6B35.toInt(), true)
+        mb.addCoverSpot(cols, spots, -19f, 0f, 4.5f, 1.9f, 1.9f, 1.9f, 0xFFE2E8F0.toInt(), "Стиральная машина", 0xFF38BDF8.toInt())
+        mb.addCoverSpot(cols, spots, -19.5f, 0f, -14f, 1.9f, 3.0f, 1.9f, 0xFFCBD5E1.toInt(), "За холодильником", 0xFF00E5FF.toInt(), true)
+        mb.addCoverSpot(cols, spots, -7f, 0f, -15f, 2.2f, 2.4f, 1.5f, 0xFF0EA5E9.toInt(), "Буфет", 0xFF38BDF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, 4.5f, 0f, 16f, 2.4f, 2.6f, 1.5f, 0xFF7C2D12.toInt(), "Книжный шкаф", 0xFFFACC15.toInt(), true)
+        mb.addCoverSpot(cols, spots, 18.5f, 0f, 16f, 2.2f, 1.6f, 2.0f, 0xFF22C55E.toInt(), "Фикус", 0xFF4ADE80.toInt())
+        mb.addCoverSpot(cols, spots, -3.5f, 0f, 16f, 2.2f, 1.8f, 1.5f, 0xFF475569.toInt(), "Котельная", 0xFF94A3B8.toInt(), true)
+        mb.addCoverSpot(cols, spots, 19.2f, 0f, -5.5f, 1.8f, 1.3f, 2.2f, 0xFFFFFFFF.toInt(), "Ванна", 0xFF38BDF8.toInt())
+        mb.addCoverSpot(cols, spots, -14f, 0f, 7f, 2.0f, 1.5f, 1.5f, 0xFF9A3412.toInt(), "Бочка в подвале", 0xFFF59E0B.toInt())
+        mb.addCoverSpot(cols, spots, 5.5f, 0f, -7.5f, 1.8f, 1.4f, 1.4f, 0xFFB45309.toInt(), "Кресло", 0xFFFACC15.toInt())
 
         val hiderSpawns = listOf(
             SpawnPoint(16f, 0f, -11f), SpawnPoint(-16f, 0f, 15f), SpawnPoint(-14f, 3.2f, -13f),
@@ -315,9 +343,18 @@ object MapBuilder {
         // Alley hiding dumpsters & phone booths
         listOf(-12f to -19f, 12f to -19f, -12f to 19f, 12f to 19f, -22f to 7f, 22f to -7f).forEachIndexed { idx, (hx, hz) ->
             val col = if (idx % 2 == 0) 0xFF047857.toInt() else 0xFFF43F5E.toInt()
-            mb.addSolidBox(cols, hx, 0f, hz, 1.8f, 1.7f, 1.4f, col)
-            spots += HidingSpot(spots.size, hx, 0f, hz, if (idx % 2 == 0) "Контейнер" else "Будка")
+            mb.addCoverSpot(cols, spots, hx, 0f, hz, 1.8f, 1.7f, 1.4f, col, if (idx % 2 == 0) "Контейнер" else "Будка", if (idx % 2 == 0) 0xFF34D399.toInt() else 0xFFFF4D6D.toInt(), true)
         }
+        // More vivid city hiding spots: newsstand, food truck, subway kiosk, flower stall, alley crates
+        mb.addCoverSpot(cols, spots, 0f, 0f, -19.5f, 3.2f, 2.5f, 1.8f, 0xFF3B82F6.toInt(), "Киоск прессы", 0xFF38BDF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, 0f, 0f, 19.5f, 4.0f, 2.6f, 2.0f, 0xFFF59E0B.toInt(), "Фудтрак", 0xFFFACC15.toInt(), true)
+        mb.addCoverSpot(cols, spots, -22f, 0f, -7f, 2.0f, 2.4f, 1.8f, 0xFF0F172A.toInt(), "Вход в метро", 0xFF00E5FF.toInt(), true)
+        mb.addCoverSpot(cols, spots, 22f, 0f, 7f, 2.0f, 2.2f, 1.8f, 0xFFEC4899.toInt(), "Цветочная лавка", 0xFFF472B6.toInt(), true)
+        mb.addCoverSpot(cols, spots, -5f, 0f, 5f, 2.0f, 0.9f, 1.1f, 0xFF92400E.toInt(), "Скамейка парка", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, 5f, 0f, -5f, 2.0f, 0.9f, 1.1f, 0xFF92400E.toInt(), "Скамейка", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, -12.5f, 0f, -1f, 1.9f, 1.9f, 1.9f, 0xFFD97706.toInt(), "Паллеты", 0xFFFB923C.toInt())
+        mb.addCoverSpot(cols, spots, 12.5f, 0f, 1f, 1.9f, 2.0f, 1.9f, 0xFF6366F1.toInt(), "Банкомат", 0xFF818CF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, -6f, 0f, -15f, 2.1f, 1.8f, 1.6f, 0xFF10B981.toInt(), "Куст у кафе", 0xFF34D399.toInt())
         // Street lamps
         listOf(-6f to -6f, 6f to -6f, -6f to 6f, 6f to 6f).forEach { (lx, lz) ->
             mb.addCylinder(lx, 0.1f, lz, 0.14f, 4.6f, 0xFF1E293B.toInt(), 6)
@@ -417,6 +454,16 @@ object MapBuilder {
                 spots += HidingSpot(spots.size, bx, 0f, bz, "Валун")
             }
         }
+        // Extra woodland hiding spots: hollow logs, ranger box, dense ferns, shrine, woodpile
+        mb.addCoverSpot(cols, spots, -16f, 0f, -11f, 2.8f, 1.5f, 1.4f, 0xFF5C3A21.toInt(), "Полое бревно", 0xFF4ADE80.toInt())
+        mb.addCoverSpot(cols, spots, 4f, 0f, -10f, 2.0f, 1.8f, 1.8f, 0xFF166534.toInt(), "Папоротник", 0xFF22C55E.toInt())
+        mb.addCoverSpot(cols, spots, -11f, 0f, 17f, 2.4f, 1.6f, 1.6f, 0xFF78350F.toInt(), "Поленница", 0xFFFB923C.toInt())
+        mb.addCoverSpot(cols, spots, 18f, 0f, 10f, 2.2f, 2.6f, 2.0f, 0xFF64748B.toInt(), "Лесной тотем", 0xFF38BDF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, -20f, 0f, -1f, 2.2f, 2.2f, 2.2f, 0xFF78350F.toInt(), "Дупло", 0xFF4ADE80.toInt(), true)
+        mb.addCoverSpot(cols, spots, 12f, 0f, -4f, 2.0f, 1.4f, 1.6f, 0xFFD97706.toInt(), "Ящик лесника", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, -1f, 0f, -19f, 2.4f, 1.8f, 1.8f, 0xFF475569.toInt(), "Скала", 0xFF94A3B8.toInt())
+        mb.addCoverSpot(cols, spots, 17f, 0f, -17f, 2.2f, 1.9f, 1.8f, 0xFF14532D.toInt(), "Густая ель", 0xFF4ADE80.toInt())
+        mb.addCoverSpot(cols, spots, -18f, 0f, 11f, 2.1f, 1.6f, 1.7f, 0xFF15803D.toInt(), "Мшистый пень", 0xFF22C55E.toInt())
 
         val hiderSpawns = listOf(
             SpawnPoint(16f, 0f, -11f), SpawnPoint(-16f, 0f, -12f), SpawnPoint(-14f, 0f, 12f),
@@ -482,8 +529,19 @@ object MapBuilder {
         for ((cx, cz, col) in crates) {
             mb.addSolidBox(cols, cx, 0f, cz, 2.3f, 2.2f, 2.3f, col)
             mb.addBox(cx, 2.8f, cz, 1.6f, 1.2f, 1.6f, 0xFF92400E.toInt())
+            mb.addDisc(cx, 0.03f, cz + 1.3f, 0.6f, 0xFFF59E0B.toInt(), 10)
             spots += HidingSpot(spots.size, cx, 0f, cz, "Ящики")
         }
+        // Extra industrial hiding spots: furnace, oil drums, generator, pipe cluster, locker, vat
+        mb.addCoverSpot(cols, spots, -20f, 0f, -16f, 2.2f, 2.6f, 2.0f, 0xFF991B1B.toInt(), "Печь", 0xFFFF6B35.toInt(), true)
+        mb.addCoverSpot(cols, spots, -3f, 0f, -16f, 2.2f, 2.0f, 1.8f, 0xFF0EA5E9.toInt(), "Бочки с маслом", 0xFF38BDF8.toInt())
+        mb.addCoverSpot(cols, spots, 6f, 0f, -15.5f, 2.4f, 2.1f, 1.8f, 0xFF475569.toInt(), "Генератор", 0xFFFACC15.toInt(), true)
+        mb.addCoverSpot(cols, spots, 20f, 0f, -1f, 2.0f, 2.5f, 1.8f, 0xFF334155.toInt(), "Щитовая", 0xFF00E5FF.toInt(), true)
+        mb.addCoverSpot(cols, spots, -20f, 0f, 6f, 2.0f, 2.0f, 1.8f, 0xFFF97316.toInt(), "Паллета", 0xFFFB923C.toInt())
+        mb.addCoverSpot(cols, spots, 14f, 0f, 15.5f, 2.1f, 2.2f, 1.9f, 0xFF15803D.toInt(), "Контейнер", 0xFF34D399.toInt(), true)
+        mb.addCoverSpot(cols, spots, -2f, 0f, 16f, 2.3f, 1.9f, 1.8f, 0xFF64748B.toInt(), "Трубы", 0xFF94A3B8.toInt())
+        mb.addCoverSpot(cols, spots, -19.5f, 0f, 17f, 2.0f, 2.4f, 1.7f, 0xFF0F766E.toInt(), "Шкаф рабочих", 0xFF2DD4BF.toInt(), true)
+        mb.addCoverSpot(cols, spots, 6f, 0f, -1f, 2.0f, 1.8f, 1.7f, 0xFFD97706.toInt(), "Катушка кабеля", 0xFFFACC15.toInt())
 
         // Steel support pillars
         listOf(-8f to 0f, 0f to 0f, 8f to 0f).forEach { (px, pz) ->
@@ -575,10 +633,16 @@ object MapBuilder {
             mb.addSphere(px, 1.5f, pz, 0.95f, 0xFF22C55E.toInt(), 5, 7)
         }
         // Extra security booth & secret storage alcove
-        mb.addSolidBox(cols, 0f, 0f, -19f, 2.8f, 2.6f, 1.6f, 0xFF334155.toInt())
-        spots += HidingSpot(spots.size, 0f, 0f, -19f, "Пост охраны")
-        mb.addSolidBox(cols, 13.5f, 0f, 18f, 2.2f, 2.0f, 1.8f, 0xFF0EA5E9.toInt())
-        spots += HidingSpot(spots.size, 13.5f, 0f, 18f, "Подсобка")
+        mb.addCoverSpot(cols, spots, 0f, 0f, -19f, 2.8f, 2.6f, 1.6f, 0xFF334155.toInt(), "Пост охраны", 0xFF00E5FF.toInt(), true)
+        mb.addCoverSpot(cols, spots, 13.5f, 0f, 18f, 2.2f, 2.0f, 1.8f, 0xFF0EA5E9.toInt(), "Подсобка", 0xFF38BDF8.toInt(), true)
+        // More mall spots: photo booth, ATM kiosk, fitting rooms, arcade cabinet, luggage stack, planter
+        mb.addCoverSpot(cols, spots, -13.5f, 0f, 18f, 2.0f, 2.5f, 1.7f, 0xFFEC4899.toInt(), "Фотобудка", 0xFFF472B6.toInt(), true)
+        mb.addCoverSpot(cols, spots, -13f, 0f, -1f, 1.8f, 2.3f, 1.6f, 0xFF6366F1.toInt(), "Примерочная", 0xFF818CF8.toInt(), true)
+        mb.addCoverSpot(cols, spots, 13f, 0f, -1f, 1.8f, 2.3f, 1.6f, 0xFF9333EA.toInt(), "Примерочная", 0xFFC084FC.toInt(), true)
+        mb.addCoverSpot(cols, spots, -11f, 3.2f, -19.5f, 2.0f, 2.1f, 1.7f, 0xFF00B4D8.toInt(), "Игровой автомат", 0xFF00E5FF.toInt(), true)
+        mb.addCoverSpot(cols, spots, 11f, 3.2f, -19.5f, 2.2f, 1.8f, 1.8f, 0xFFF59E0B.toInt(), "Багаж", 0xFFFACC15.toInt())
+        mb.addCoverSpot(cols, spots, 0f, 0f, 18.5f, 2.4f, 2.0f, 1.5f, 0xFF10B981.toInt(), "Банкомат", 0xFF34D399.toInt(), true)
+        mb.addCoverSpot(cols, spots, 7.5f, 0f, -8.5f, 1.9f, 1.8f, 1.8f, 0xFFD946EF.toInt(), "Клумба", 0xFFE879F9.toInt())
 
         val hiderSpawns = listOf(
             SpawnPoint(-17f, 3.2f, -15f), SpawnPoint(17f, 3.2f, -15f), SpawnPoint(0f, 3.2f, -17f),

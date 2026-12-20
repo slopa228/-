@@ -23,7 +23,7 @@ enum class MapId(
         fogHex = 0xFFD9ECFF,
         skyTopHex = 0xFF4CA8FF,
         skyBottomHex = 0xFFE6F4FF,
-        hidingSpotsCount = 12,
+        hidingSpotsCount = 18,
         difficultyRu = "Лёгкая"
     ),
     HOUSE(
@@ -35,7 +35,7 @@ enum class MapId(
         fogHex = 0xFFFFE9CC,
         skyTopHex = 0xFFFF9B54,
         skyBottomHex = 0xFFFFF0DB,
-        hidingSpotsCount = 14,
+        hidingSpotsCount = 20,
         difficultyRu = "Средняя"
     ),
     CITY(
@@ -47,7 +47,7 @@ enum class MapId(
         fogHex = 0xFFCDE3FF,
         skyTopHex = 0xFF3A7BD5,
         skyBottomHex = 0xFFD8EBFF,
-        hidingSpotsCount = 13,
+        hidingSpotsCount = 19,
         difficultyRu = "Средняя"
     ),
     FOREST(
@@ -59,7 +59,7 @@ enum class MapId(
         fogHex = 0xFFCDEEDB,
         skyTopHex = 0xFF2FA37C,
         skyBottomHex = 0xFFD9F7E4,
-        hidingSpotsCount = 15,
+        hidingSpotsCount = 21,
         difficultyRu = "Сложная"
     ),
     FACTORY(
@@ -71,7 +71,7 @@ enum class MapId(
         fogHex = 0xFF3B3F52,
         skyTopHex = 0xFF2B2D42,
         skyBottomHex = 0xFF6B5B6E,
-        hidingSpotsCount = 14,
+        hidingSpotsCount = 20,
         difficultyRu = "Сложная"
     ),
     MALL(
@@ -83,7 +83,7 @@ enum class MapId(
         fogHex = 0xFFF3E5FF,
         skyTopHex = 0xFF9333EA,
         skyBottomHex = 0xFFFAE8FF,
-        hidingSpotsCount = 18,
+        hidingSpotsCount = 24,
         difficultyRu = "Эксперт"
     ),
     CASTLE(
@@ -95,7 +95,7 @@ enum class MapId(
         fogHex = 0xFFE5DFD3,
         skyTopHex = 0xFF4A6FA5,
         skyBottomHex = 0xFFEDE6D6,
-        hidingSpotsCount = 20,
+        hidingSpotsCount = 26,
         difficultyRu = "Эксперт"
     ),
     MUSEUM(
@@ -107,7 +107,7 @@ enum class MapId(
         fogHex = 0xFFD9F2EE,
         skyTopHex = 0xFF134E4A,
         skyBottomHex = 0xFFCCFBF1,
-        hidingSpotsCount = 18,
+        hidingSpotsCount = 24,
         difficultyRu = "Сложная"
     );
 
@@ -130,13 +130,15 @@ enum class SkinRarity(val titleRu: String, val colorHex: Long) {
     COMMON("Обычный", 0xFF94A3B8),
     RARE("Редкий", 0xFF38BDF8),
     EPIC("Эпик", 0xFFA855F7),
-    LEGENDARY("Легенда", 0xFFF59E0B)
+    LEGENDARY("Легенда", 0xFFF59E0B),
+    MYTHIC("Мифик", 0xFFFF2EE6)
 }
 
 enum class CharacterArchetype {
     FOX, CAT, BUNNY, BEAR, PANDA, FROG, PENGUIN, ROBOT, NINJA, ASTRONAUT,
     PIRATE, WIZARD, DRAGON, UNICORN, ALIEN,
-    KNIGHT, SAMURAI, ANGEL, DEMON, CHEF, DETECTIVE, VIKING, GHOST, CYBERPUNK, KING
+    KNIGHT, SAMURAI, ANGEL, DEMON, CHEF, DETECTIVE, VIKING, GHOST, CYBERPUNK, KING,
+    CELESTIAL
 }
 
 data class GameCharacter(
@@ -211,7 +213,20 @@ object GameCatalog {
         GameCharacter("cyberpunk", "Киберпанк", "🕶️", CharacterArchetype.CYBERPUNK, 680, 0xFFFDE2E4.toInt(), "#111827", 0xFF0F172A.toInt(), 0xFFEC4899.toInt(), SkinRarity.LEGENDARY, "Неоновый визор и футуристичный ирокез"),
         GameCharacter("demon", "Демон", "😈", CharacterArchetype.DEMON, 720, 0xFFDC2626.toInt(), "#450A0A", 0xFF1F2937.toInt(), 0xFFF59E0B.toInt(), SkinRarity.LEGENDARY, "Огненные рога и крылья тьмы"),
         GameCharacter("angel", "Ангел", "👼", CharacterArchetype.ANGEL, 750, 0xFFFFF7ED.toInt(), "#F8FAFC", 0xFFE2E8F0.toInt(), 0xFFFACC15.toInt(), SkinRarity.LEGENDARY, "Золотой нимб и белоснежные крылья"),
-        GameCharacter("king", "Король", "🤴", CharacterArchetype.KING, 850, 0xFFF6D5B0.toInt(), "#B91C1C", 0xFF1E1B4B.toInt(), 0xFFFACC15.toInt(), SkinRarity.LEGENDARY, "Царская мантия и сияющая корона")
+        GameCharacter("king", "Король", "🤴", CharacterArchetype.KING, 850, 0xFFF6D5B0.toInt(), "#B91C1C", 0xFF1E1B4B.toInt(), 0xFFFACC15.toInt(), SkinRarity.LEGENDARY, "Царская мантия и сияющая корона"),
+        GameCharacter(
+            id = "celestial_archon",
+            nameRu = "Архонт Звёзд",
+            emoji = "🌌",
+            archetype = CharacterArchetype.CELESTIAL,
+            price = 1_000_000,
+            skinColor = 0xFF0B1026.toInt(),
+            defaultShirtHex = "#1E1B4B",
+            pantsColor = 0xFF090D1F.toInt(),
+            accentColor = 0xFF00F5FF.toInt(),
+            rarity = SkinRarity.MYTHIC,
+            descRu = "Абсолютный скин: 6 крыльев серафима, живые кольца галактики, корона и вращающиеся звёзды"
+        )
     )
 
     val starterCharIds = listOf("fox", "cat", "bunny", "bear")

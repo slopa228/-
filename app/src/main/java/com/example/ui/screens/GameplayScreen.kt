@@ -129,32 +129,7 @@ fun GameplayScreen(
                 }
         )
 
-        // Seeker blind countdown curtain during 20s hiding phase!
-        if (seekerBlind) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xDD141236)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Text("👀 ТЫ ИСКАТЕЛЬ", style = MaterialTheme.typography.headlineLarge, color = CoralHot)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "${hud.remainingSec}",
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp),
-                        color = AmberGold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Игроки прячутся... Скоро начнём поиски!",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextWhite,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
+        // (Seeker solid black blindfold overlay is drawn on TOP of HUD/radar below!)
 
         // Top HUD bar
         Row(
@@ -291,18 +266,6 @@ fun GameplayScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
-            } else if (isSeeker && hud.phase == "SEEKING" && hud.nearestHiderDistance < 12f) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (hud.nearestHiderDistance < 4.5f) CoralHot else AmberGold
-                ) {
-                    Text(
-                        text = if (hud.nearestHiderDistance < 4.5f) "🔥 ОЧЕНЬ БЛИЗКО! (${hud.nearestHiderDistance.toInt()}м)" else "📡 Цель рядом (~${hud.nearestHiderDistance.toInt()}м)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (hud.nearestHiderDistance < 4.5f) TextWhite else TextDark,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                    )
-                }
             }
         }
 
@@ -425,6 +388,60 @@ fun GameplayScreen(
                         size = btnPrimary,
                         testTag = "jump_button",
                         onClick = onJump
+                    )
+                }
+            }
+        }
+
+        // Solid pure BLACK blindfold overlay for the seeker during the hiding countdown!
+        // Covers 3D world, mini-radar, and controls so the seeker cannot peek.
+        if (seekerBlind) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1F1F2E),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(12.dp)
+                ) {
+                    IconButton(onClick = onExitMatch, modifier = Modifier.testTag("blindfold_exit_btn")) {
+                        Icon(Icons.Default.Close, contentDescription = "Выйти из матча", tint = TextWhite)
+                    }
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("🙈 ГЛАЗА ЗАКРЫТЫ", style = MaterialTheme.typography.headlineLarge, color = CoralHot)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "${hud.remainingSec}",
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp),
+                        color = AmberGold,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Ты искатель! Прячущиеся выбирают укрытия...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextWhite.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center
                     )
                 }
             }

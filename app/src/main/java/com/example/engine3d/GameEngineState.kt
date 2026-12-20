@@ -124,6 +124,14 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     private var roundEndFired: Boolean = false
     private val botTargets = mutableMapOf<String, Pair<Float, Float>>()
     private val botDecisionTimer = mutableMapOf<String, Float>()
+    private val botChosenSpot = mutableMapOf<String, Int>()
+    private val botVisitedSpots = mutableMapOf<String, MutableList<Int>>()
+    private val botLastPos = mutableMapOf<String, Pair<Float, Float>>()
+    private val botStuckTimer = mutableMapOf<String, Float>()
+    private val botDetourTimer = mutableMapOf<String, Float>()
+    private val botDetourSign = mutableMapOf<String, Float>()
+    private val botPauseTimer = mutableMapOf<String, Float>()
+    private val botLastSeenPos = mutableMapOf<String, Triple<Float, Float, Long>>()
     private var localHidingBanner: String? = null
     private var bannerTimer: Float = 0f
 
@@ -260,6 +268,14 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         particles.clear()
         botTargets.clear()
         botDecisionTimer.clear()
+        botChosenSpot.clear()
+        botVisitedSpots.clear()
+        botLastPos.clear()
+        botStuckTimer.clear()
+        botDetourTimer.clear()
+        botDetourSign.clear()
+        botPauseTimer.clear()
+        botLastSeenPos.clear()
         resetGadgetForNewRound()
 
         val list = mutableListOf<PlayerRenderState>()
@@ -583,7 +599,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             val updatedLocal = players.firstOrNull { it.isLocal } ?: local
             if (updatedLocal.role == "HIDER" && !updatedLocal.found) {
                 val nearestSpot = worldMap.hidingSpots.minByOrNull { distSq(updatedLocal.x, updatedLocal.z, it.x, it.z) }
-                if (nearestSpot != null && distSq(updatedLocal.x, updatedLocal.z, nearestSpot.x, nearestSpot.z) < 4.5f) {
+                if (nearestSpot != null && distSq(updatedLocal.x, updatedLocal.z, nearestSpot.x, nearestSpot.z) < 5.8f) {
                     nearSpotLabel = if (updatedLocal.hiddenInSpot) "Выйти" else "Спрятаться (${nearestSpot.labelRu})"
                 }
                 if (interactRequested) {
@@ -591,7 +607,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                     if (updatedLocal.hiddenInSpot) {
                         setLocalHidden(false, -1)
                         audioEngine.playHide()
-                    } else if (nearestSpot != null && distSq(updatedLocal.x, updatedLocal.z, nearestSpot.x, nearestSpot.z) < 4.5f) {
+                    } else if (nearestSpot != null && distSq(updatedLocal.x, updatedLocal.z, nearestSpot.x, nearestSpot.z) < 5.8f) {
                         setLocalHidden(true, nearestSpot.id)
                         audioEngine.playHide()
                         spawnBurst(updatedLocal.x, updatedLocal.y, updatedLocal.z, 0xFF00E5FF.toInt(), 8)
@@ -655,9 +671,10 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         val compassActive = nowMs < compassActiveUntilMs
         val decoyActive = nowMs < decoyActiveUntilMs
 
-        var nearestDist = 99f
-        var nearestAngle = 0f
-        if (lp != null && (lp.role == "SEEKER" || compassActive)) {
+        // Only compute target distance/angle while the paid Echo Compass gadget is actively triggered!
+        var compassDist = 99f
+        var compassAngle = 0f
+        if (lp != null && compassActive) {
             val candidates = if (lp.role == "SEEKER") {
                 players.filter { it.role == "HIDER" && !it.found }
             } else {
@@ -665,12 +682,13 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             }
             val nearest = candidates.minByOrNull { distSq(lp.x, lp.z, it.x, it.z) }
             if (nearest != null) {
-                nearestDist = sqrt(distSq(lp.x, lp.z, nearest.x, nearest.z))
-                nearestAngle = atan2(nearest.x - lp.x, nearest.z - lp.z)
+                compassDist = sqrt(distSq(lp.x, lp.z, nearest.x, nearest.z))
+                compassAngle = atan2(nearest.x - lp.x, nearest.z - lp.z)
             }
         }
 
-        val dots = if (lp != null) {
+        // Mini-radar: NO passive seeker proximity dots! Only Scanner reveals hidden hiders for 2s.
+        val dots = if (lp != null && !(lp.role == "SEEKER" && phase == "HIDING")) {
             val list = players.mapNotNull { p ->
                 val dx = (p.x - lp.x) / (worldMap.halfWidth * 1.1f)
                 val dz = (p.z - lp.z) / (worldMap.halfDepth * 1.1f)
@@ -678,8 +696,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                 val show = p.isLocal ||
                     p.role == "SEEKER" ||
                     p.found ||
-                    (scannerActive && !cloakedRemote) ||
-                    (lp.role == "SEEKER" && sqrt(distSq(lp.x, lp.z, p.x, p.z)) < 14f)
+                    (scannerActive && !cloakedRemote)
                 if (show) RadarDot(dx.coerceIn(-1f, 1f), dz.coerceIn(-1f, 1f), p.role == "SEEKER", p.found, p.isLocal)
                 else null
             }.toMutableList()
@@ -709,8 +726,8 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             stamina = stamina,
             nearHidingSpotLabel = nearSpotLabel,
             canTagTargetName = canTagName,
-            nearestHiderDistance = nearestDist,
-            nearestHiderAngleRad = nearestAngle,
+            nearestHiderDistance = 99f,
+            nearestHiderAngleRad = 0f,
             radarDots = dots,
             statusBanner = localHidingBanner,
             equippedGadgetId = equippedGadgetId,
@@ -720,8 +737,8 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             turboActive = turboActive,
             cloakActive = cloakActive,
             compassActive = compassActive,
-            compassDistance = nearestDist,
-            compassAngleRad = nearestAngle,
+            compassDistance = compassDist,
+            compassAngleRad = compassAngle,
             camYawDeg = camYaw
         )
     }
@@ -765,88 +782,301 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             return
         }
 
-        val timer = (botDecisionTimer[bot.uid] ?: 0f) - dt
-        if (timer <= 0f || !botTargets.containsKey(bot.uid)) {
-            botDecisionTimer[bot.uid] = 1.6f + Random.nextFloat() * 2.2f
-            if (bot.role == "HIDER") {
-                if (phase == "HIDING" && worldMap.hidingSpots.isNotEmpty()) {
-                    val spot = worldMap.hidingSpots[Random.nextInt(worldMap.hidingSpots.size)]
-                    val ox = spot.x + (Random.nextFloat() - 0.5f) * 2.4f
-                    val oz = spot.z + (Random.nextFloat() - 0.5f) * 2.4f
-                    botTargets[bot.uid] = ox to oz
+        val nowMs = System.currentTimeMillis()
+        val pauseLeft = (botPauseTimer[bot.uid] ?: 0f) - dt
+        if (pauseLeft > 0f) {
+            botPauseTimer[bot.uid] = pauseLeft
+            if (bot.role == "SEEKER") {
+                // Glance around while inspecting a hiding spot
+                val scanYaw = (bot.yaw + dt * 110f) % 360f
+                players[idx] = bot.copy(moving = false, running = false, yaw = scanYaw)
+                // Still catch anyone right next to the seeker while scanning
+                checkBotSeekerTag(bot)
+            } else if (bot.moving) {
+                players[idx] = bot.copy(moving = false, running = false)
+            }
+            return
+        }
+
+        val seeker = players.firstOrNull { it.role == "SEEKER" }
+        val spots = worldMap.hidingSpots
+        var tx = botTargets[bot.uid]?.first ?: bot.x
+        var tz = botTargets[bot.uid]?.second ?: bot.z
+        var sprinting = false
+
+        if (bot.role == "HIDER") {
+            val seekerDistSq = if (seeker != null) distSq(bot.x, bot.z, seeker.x, seeker.z) else 9999f
+            val seekerCanSee = seeker != null && phase == "SEEKING" && seekerDistSq < 196f && hasLineOfSight(seeker.x, seeker.z, bot.x, bot.z)
+            val threatened = seeker != null && phase == "SEEKING" && (
+                (!bot.hiddenInSpot && seekerDistSq < 68f) ||
+                (bot.hiddenInSpot && seekerDistSq < 18f && seekerCanSee)
+            )
+
+            // If safely hidden and not threatened, stay quiet in cover!
+            if (bot.hiddenInSpot && !threatened && phase == "SEEKING") {
+                // Very small chance to relocate later if seeker is far away
+                val dTimer = (botDecisionTimer[bot.uid] ?: 12f) - dt
+                if (dTimer <= 0f) {
+                    botDecisionTimer[bot.uid] = 14f + Random.nextFloat() * 14f
+                    if (Random.nextFloat() < 0.25f && seekerDistSq > 160f) {
+                        val nextSpot = pickSmartHiderSpot(bot, seeker)
+                        if (nextSpot != null) {
+                            botChosenSpot[bot.uid] = nextSpot.id
+                            botTargets[bot.uid] = spotStandPoint(nextSpot)
+                        }
+                    }
                 } else {
-                    val rx = (Random.nextFloat() * 2f - 1f) * (worldMap.halfWidth - 3f)
-                    val rz = (Random.nextFloat() * 2f - 1f) * (worldMap.halfDepth - 3f)
-                    botTargets[bot.uid] = rx to rz
+                    botDecisionTimer[bot.uid] = dTimer
+                }
+                if (bot.moving) players[idx] = bot.copy(moving = false, running = false, crouching = true, hiddenInSpot = true)
+                return
+            }
+
+            if (threatened && seeker != null) {
+                // Smart flee: pick a distant hiding spot in the opposite hemisphere from the seeker!
+                sprinting = true
+                val dTimer = (botDecisionTimer[bot.uid] ?: 0f) - dt
+                if (dTimer <= 0f || distSq(bot.x, bot.z, tx, tz) < 3.5f) {
+                    botDecisionTimer[bot.uid] = 1.4f + Random.nextFloat() * 0.8f
+                    val fleeSpot = pickSmartHiderSpot(bot, seeker, preferFarFrom = seeker)
+                    if (fleeSpot != null) {
+                        botChosenSpot[bot.uid] = fleeSpot.id
+                        val sp = spotStandPoint(fleeSpot)
+                        tx = sp.first; tz = sp.second
+                    } else {
+                        val dirX = bot.x - seeker.x
+                        val dirZ = bot.z - seeker.z
+                        val len = sqrt(dirX * dirX + dirZ * dirZ).coerceAtLeast(0.1f)
+                        tx = (bot.x + dirX / len * 10f).coerceIn(-worldMap.halfWidth + 2f, worldMap.halfWidth - 2f)
+                        tz = (bot.z + dirZ / len * 10f).coerceIn(-worldMap.halfDepth + 2f, worldMap.halfDepth - 2f)
+                    }
+                    botTargets[bot.uid] = tx to tz
+                } else {
+                    botDecisionTimer[bot.uid] = dTimer
                 }
             } else {
-                // Seeker bot chases closest unhidden hider within 18m or patrols
-                val target = players.filter { it.role == "HIDER" && !it.found }
-                    .minByOrNull { distSq(bot.x, bot.z, it.x, it.z) }
-                if (target != null && (distSq(bot.x, bot.z, target.x, target.z) < 280f || Random.nextFloat() < 0.65f)) {
-                    botTargets[bot.uid] = target.x to target.z
-                } else {
-                    val rx = (Random.nextFloat() * 2f - 1f) * (worldMap.halfWidth - 3f)
-                    val rz = (Random.nextFloat() * 2f - 1f) * (worldMap.halfDepth - 3f)
-                    botTargets[bot.uid] = rx to rz
+                // Pick an unclaimed hiding spot far from the seeker spawn
+                val chosenId = botChosenSpot[bot.uid]
+                val chosenSpot = spots.firstOrNull { it.id == chosenId }
+                if (chosenSpot == null || !botTargets.containsKey(bot.uid)) {
+                    val best = pickSmartHiderSpot(bot, seeker, preferFarFrom = seeker)
+                    if (best != null) {
+                        botChosenSpot[bot.uid] = best.id
+                        val sp = spotStandPoint(best)
+                        tx = sp.first; tz = sp.second
+                        botTargets[bot.uid] = tx to tz
+                    }
+                }
+                val distToTarget = sqrt(distSq(bot.x, bot.z, tx, tz))
+                if (distToTarget < 1.9f && chosenSpot != null) {
+                    // Duck smoothly into the hiding spot!
+                    val hideYaw = Math.toDegrees(atan2((bot.x - chosenSpot.x).toDouble(), (bot.z - chosenSpot.z).toDouble())).toFloat()
+                    players[idx] = bot.copy(moving = false, running = false, crouching = true, hiddenInSpot = true, hideSpotId = chosenSpot.id, yaw = hideYaw)
+                    botDecisionTimer[bot.uid] = 16f + Random.nextFloat() * 14f
+                    return
                 }
             }
         } else {
-            botDecisionTimer[bot.uid] = timer
-        }
+            // === SMART BOT SEEKER ===
+            val visited = botVisitedSpots.getOrPut(bot.uid) { mutableListOf() }
 
-        // Hider bot flees if seeker is close!
-        val seeker = players.firstOrNull { it.role == "SEEKER" }
-        var tx = botTargets[bot.uid]?.first ?: bot.x
-        var tz = botTargets[bot.uid]?.second ?: bot.z
-        var fleeing = false
-        if (bot.role == "HIDER" && seeker != null && phase == "SEEKING") {
-            val dSq = distSq(bot.x, bot.z, seeker.x, seeker.z)
-            if (dSq < 64f) {
-                tx = bot.x + (bot.x - seeker.x) * 2f
-                tz = bot.z + (bot.z - seeker.z) * 2f
-                fleeing = true
+            // 1. Scan for hiders with realistic Line-Of-Sight
+            val visibleTarget = players
+                .filter { it.role == "HIDER" && !it.found }
+                .mapNotNull { h ->
+                    val dSq = distSq(bot.x, bot.z, h.x, h.z)
+                    val seeRangeSq = if (h.hiddenInSpot) 28f else 289f // 5.3m if hidden, 17m if exposed
+                    if (dSq <= seeRangeSq && hasLineOfSight(bot.x, bot.z, h.x, h.z)) h to dSq else null
+                }
+                .minByOrNull { it.second }
+                ?.first
+
+            if (visibleTarget != null) {
+                tx = visibleTarget.x
+                tz = visibleTarget.z
+                botTargets[bot.uid] = tx to tz
+                botLastSeenPos[bot.uid] = Triple(tx, tz, nowMs)
+                sprinting = true
+            } else {
+                // 2. Chase last-known corner position for up to 4 seconds
+                val mem = botLastSeenPos[bot.uid]
+                if (mem != null && nowMs - mem.third < 4000L && distSq(bot.x, bot.z, mem.first, mem.second) > 2.2f) {
+                    tx = mem.first
+                    tz = mem.second
+                    botTargets[bot.uid] = tx to tz
+                    sprinting = true
+                } else {
+                    if (mem != null && distSq(bot.x, bot.z, mem.first, mem.second) <= 2.2f) {
+                        botLastSeenPos.remove(bot.uid)
+                        botPauseTimer[bot.uid] = 0.45f
+                    }
+                    // 3. Systematically patrol unvisited hiding spots!
+                    val distToGoalSq = distSq(bot.x, bot.z, tx, tz)
+                    if (!botTargets.containsKey(bot.uid) || distToGoalSq < 4.5f) {
+                        botChosenSpot[bot.uid]?.let { checkedId ->
+                            if (!visited.contains(checkedId)) visited.add(checkedId)
+                            if (visited.size > (spots.size * 0.7f).toInt().coerceAtLeast(6)) visited.removeAt(0)
+                            botPauseTimer[bot.uid] = 0.35f + Random.nextFloat() * 0.25f
+                        }
+                        val nextSpot = pickSmartSeekerSpot(bot, visited)
+                        if (nextSpot != null) {
+                            botChosenSpot[bot.uid] = nextSpot.id
+                            val sp = spotStandPoint(nextSpot)
+                            tx = sp.first; tz = sp.second
+                            botTargets[bot.uid] = tx to tz
+                        }
+                    }
+                }
             }
         }
 
+        // Compute desired direction with wall-avoidance steering + stuck detour
         val dx = tx - bot.x
         val dz = tz - bot.z
         val dist = sqrt(dx * dx + dz * dz)
 
-        val shouldHide = bot.role == "HIDER" && !fleeing && phase == "SEEKING" && dist < 1.6f
-        if (shouldHide) {
-            players[idx] = bot.copy(moving = false, running = false, crouching = true, hiddenInSpot = true)
-            return
-        }
-
-        if (dist > 0.6f) {
-            val speed = when {
-                bot.role == "SEEKER" -> 5.2f
-                fleeing -> 6.0f
-                else -> 4.3f
+        if (dist > 0.55f) {
+            val baseSpeed = when {
+                bot.role == "SEEKER" && sprinting -> 6.5f
+                bot.role == "SEEKER" -> 5.5f
+                sprinting -> 6.3f
+                else -> 4.9f
             }
-            val nx = dx / dist
-            val nz = dz / dist
-            val res = resolveCollision(bot.x, bot.y, bot.z, bot.x + nx * speed * dt, bot.z + nz * speed * dt, 0.45f)
+
+            // Detect stuck & apply detour bias
+            val lastPos = botLastPos[bot.uid] ?: (bot.x to bot.z)
+            val movedSq = distSq(bot.x, bot.z, lastPos.first, lastPos.second)
+            if (movedSq < 0.0004f) {
+                val sTimer = (botStuckTimer[bot.uid] ?: 0f) + dt
+                botStuckTimer[bot.uid] = sTimer
+                if (sTimer > 0.45f) {
+                    botStuckTimer[bot.uid] = 0f
+                    botDetourTimer[bot.uid] = 0.85f
+                    botDetourSign[bot.uid] = if (Random.nextBoolean()) 1f else -1f
+                }
+            } else {
+                botStuckTimer[bot.uid] = 0f
+            }
+            botLastPos[bot.uid] = bot.x to bot.z
+
+            val detourLeft = (botDetourTimer[bot.uid] ?: 0f) - dt
+            val baseDirX = dx / dist
+            val baseDirZ = dz / dist
+            val (nx, nz) = if (detourLeft > 0f) {
+                botDetourTimer[bot.uid] = detourLeft
+                val sign = botDetourSign[bot.uid] ?: 1f
+                // Steer 75 deg around obstacle
+                val angle = atan2(baseDirZ.toDouble(), baseDirX.toDouble()) + sign * 1.25
+                cos(angle).toFloat() to sin(angle).toFloat()
+            } else {
+                steerAroundObstacles(bot.x, bot.y, bot.z, baseDirX, baseDirZ)
+            }
+
+            val res = resolveCollision(bot.x, bot.y, bot.z, bot.x + nx * baseSpeed * dt, bot.z + nz * baseSpeed * dt, 0.45f)
             bot.x = res.first
             bot.z = res.second
             bot.y = worldMap.groundHeightAt(bot.x, bot.z, bot.y)
-            bot.yaw = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
-            bot.animPhase += dt * (if (fleeing || bot.role == "SEEKER") 10f else 7f)
-            players[idx] = bot.copy(moving = true, running = fleeing, crouching = false, hiddenInSpot = false)
+            val targetYaw = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
+            bot.yaw = lerpAngleDeg(bot.yaw, targetYaw, (dt * 11f).coerceAtMost(1f))
+            bot.animPhase += dt * (if (sprinting) 12f else 8.5f)
+            players[idx] = bot.copy(moving = true, running = sprinting, crouching = false, hiddenInSpot = false)
         } else {
             players[idx] = bot.copy(moving = false, running = false)
         }
 
-        // Bot seeker tags nearby hiders!
         if (bot.role == "SEEKER" && phase == "SEEKING") {
-            val victim = players.firstOrNull {
-                it.role == "HIDER" && !it.found && distSq(bot.x, bot.z, it.x, it.z) < 2.4f
-            }
-            if (victim != null) {
-                tagPlayer(victim.uid)
+            checkBotSeekerTag(bot)
+        }
+    }
+
+    private fun checkBotSeekerTag(seekerBot: PlayerRenderState) {
+        val victim = players.firstOrNull {
+            it.role == "HIDER" && !it.found && distSq(seekerBot.x, seekerBot.z, it.x, it.z) < 2.5f
+        }
+        if (victim != null) {
+            tagPlayer(victim.uid)
+        }
+    }
+
+    private fun spotStandPoint(spot: HidingSpot): Pair<Float, Float> {
+        val offsets = listOf(0f to 1.45f, 1.45f to 0f, -1.45f to 0f, 0f to -1.45f)
+        for ((ox, oz) in offsets) {
+            val sx = (spot.x + ox).coerceIn(-worldMap.halfWidth + 1.5f, worldMap.halfWidth - 1.5f)
+            val sz = (spot.z + oz).coerceIn(-worldMap.halfDepth + 1.5f, worldMap.halfDepth - 1.5f)
+            if (!isPointInsideCollider(sx, spot.y, sz, 0.42f)) return sx to sz
+        }
+        return spot.x to spot.z
+    }
+
+    private fun pickSmartHiderSpot(bot: PlayerRenderState, seeker: PlayerRenderState?, preferFarFrom: PlayerRenderState? = null): HidingSpot? {
+        val spots = worldMap.hidingSpots
+        if (spots.isEmpty()) return null
+        val claimedByOthers = players
+            .filter { it.isBot && it.role == "HIDER" && it.uid != bot.uid }
+            .mapNotNull { botChosenSpot[it.uid] }
+            .toSet()
+        val refX = preferFarFrom?.x ?: worldMap.seekerSpawn.x
+        val refZ = preferFarFrom?.z ?: worldMap.seekerSpawn.z
+        return spots.maxByOrNull { s ->
+            val farScore = sqrt(distSq(s.x, s.z, refX, refZ))
+            val unclaimedBonus = if (s.id !in claimedByOthers) 8f else -6f
+            val curPenalty = if (s.id == botChosenSpot[bot.uid]) -10f else 0f
+            val jitter = Random.nextFloat() * 7.5f
+            farScore + unclaimedBonus + curPenalty + jitter
+        }
+    }
+
+    private fun pickSmartSeekerSpot(bot: PlayerRenderState, visited: List<Int>): HidingSpot? {
+        val spots = worldMap.hidingSpots
+        if (spots.isEmpty()) return null
+        val unvisited = spots.filter { it.id !in visited }
+        val pool = if (unvisited.isNotEmpty()) unvisited else spots
+        // Prefer relatively nearby unvisited spots so patrol sweeps cleanly without wasting time zigzagging
+        return pool.minByOrNull { s ->
+            sqrt(distSq(bot.x, bot.z, s.x, s.z)) + Random.nextFloat() * 14f
+        }
+    }
+
+    private fun steerAroundObstacles(x: Float, y: Float, z: Float, dx: Float, dz: Float): Pair<Float, Float> {
+        val probeDist = 1.65f
+        val baseAngle = atan2(dz.toDouble(), dx.toDouble())
+        val candidates = doubleArrayOf(0.0, 0.58, -0.58, 1.15, -1.15, 1.57, -1.57)
+        for (offset in candidates) {
+            val a = baseAngle + offset
+            val tx = (x + cos(a).toFloat() * probeDist).coerceIn(-worldMap.halfWidth + 1.2f, worldMap.halfWidth - 1.2f)
+            val tz = (z + sin(a).toFloat() * probeDist).coerceIn(-worldMap.halfDepth + 1.2f, worldMap.halfDepth - 1.2f)
+            if (!isPointInsideCollider(tx, y, tz, 0.48f)) {
+                return cos(a).toFloat() to sin(a).toFloat()
             }
         }
+        return dx to dz
+    }
+
+    private fun isPointInsideCollider(x: Float, y: Float, z: Float, r: Float): Boolean {
+        for (c in worldMap.colliders) {
+            if (y + 1.5f < c.minY || y > c.maxY - 0.35f) continue
+            if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return true
+        }
+        return false
+    }
+
+    private fun hasLineOfSight(x1: Float, z1: Float, x2: Float, z2: Float): Boolean {
+        val dx = x2 - x1
+        val dz = z2 - z1
+        val dist = sqrt(dx * dx + dz * dz)
+        if (dist < 1.2f) return true
+        val steps = (dist / 1.1f).toInt().coerceIn(2, 18)
+        for (i in 1 until steps) {
+            val t = i.toFloat() / steps.toFloat()
+            val px = x1 + dx * t
+            val pz = z1 + dz * t
+            for (c in worldMap.colliders) {
+                // Only walls/tall objects above waist height (1.6m) block sight
+                if (c.maxY < 1.6f || c.minY > 1.4f) continue
+                if (px > c.minX && px < c.maxX && pz > c.minZ && pz < c.maxZ) return false
+            }
+        }
+        return true
     }
 
     fun resolveCollision(oldX: Float, y: Float, oldZ: Float, newX: Float, newZ: Float, radius: Float): Pair<Float, Float> {

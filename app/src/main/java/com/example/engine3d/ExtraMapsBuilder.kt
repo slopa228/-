@@ -148,8 +148,16 @@ object ExtraMapsBuilder {
         // Upper battlements hiding crates
         listOf(-8f to -23f, 8f to -23f, 0f to -23f).forEach { (ux, uz) ->
             mb.addSolidBox(cols, ux, 3.2f, uz, 2.0f, 1.7f, 2.0f, 0xFFD97706.toInt())
+            mb.addSpotMarker(ux, 3.2f, uz + 1.15f, 0xFFFACC15.toInt())
             spots += HidingSpot(spots.size, ux, 3.2f, uz, "Башня")
         }
+        // Extra guard booth & royal tapestry alcove
+        mb.addSolidBox(cols, -18f, 0f, 21f, 2.2f, 2.5f, 1.8f, 0xFF334155.toInt())
+        mb.addSpotMarker(-18f, 0f, 22.1f, 0xFF38BDF8.toInt())
+        spots += HidingSpot(spots.size, -18f, 0f, 21f, "Будка стражи")
+        mb.addSolidBox(cols, 24f, 0f, -19f, 2.4f, 2.3f, 1.9f, 0xFF1E293B.toInt())
+        mb.addSpotMarker(24f, 0f, -17.9f, 0xFFFF4D6D.toInt())
+        spots += HidingSpot(spots.size, 24f, 0f, -19f, "Темница")
 
         // Warm castle torches
         listOf(-4f to -1f, 4f to -1f, -11f to 8f, 11f to 8f).forEach { (lx, lz) ->
@@ -271,8 +279,19 @@ object ExtraMapsBuilder {
         // Soft velvet benches in atrium
         listOf(-5f to 8f, 5f to 8f).forEach { (bx, bz) ->
             mb.addSolidBox(cols, bx, 0f, bz, 3.2f, 0.8f, 1.1f, 0xFFBE185D.toInt())
+            mb.addSpotMarker(bx, 0f, bz + 0.8f, 0xFFF472B6.toInt())
             spots += HidingSpot(spots.size, bx, 0f, bz, "Скамья")
         }
+        // Extra museum hiding exhibits: medieval armor stand, ancient urns, observatory telescope
+        mb.addSolidBox(cols, -5f, 0f, -11f, 1.9f, 2.5f, 1.6f, 0xFF94A3B8.toInt())
+        mb.addSpotMarker(-5f, 0f, -10.0f, 0xFF00E5FF.toInt())
+        spots += HidingSpot(spots.size, -5f, 0f, -11f, "Доспехи рыцаря")
+        mb.addSolidBox(cols, 5f, 0f, -11f, 1.9f, 2.1f, 1.7f, 0xFFB45309.toInt())
+        mb.addSpotMarker(5f, 0f, -10.0f, 0xFFFACC15.toInt())
+        spots += HidingSpot(spots.size, 5f, 0f, -11f, "Древняя амфора")
+        mb.addSolidBox(cols, 23f, 0f, 1f, 2.2f, 2.6f, 2.0f, 0xFF1E3A8A.toInt())
+        mb.addSpotMarker(23f, 0f, 2.2f, 0xFF38BDF8.toInt())
+        spots += HidingSpot(spots.size, 23f, 0f, 1f, "Телескоп")
 
         val hiderSpawns = listOf(
             SpawnPoint(-22f, 0f, -18f), SpawnPoint(22f, 0f, -18f), SpawnPoint(-20f, 0f, 18f),

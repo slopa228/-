@@ -53,7 +53,8 @@ object CharacterMeshBuilder {
             CharacterArchetype.ROBOT,
             CharacterArchetype.ASTRONAUT,
             CharacterArchetype.CYBERPUNK,
-            CharacterArchetype.KNIGHT
+            CharacterArchetype.KNIGHT,
+            CharacterArchetype.CELESTIAL
         )
         if (!hasVisorHead) {
             val scleraColor = 0xFFF8FAFC.toInt()
@@ -94,7 +95,7 @@ object CharacterMeshBuilder {
         }
 
         // Cute nose / mouth accent
-        if (ch.archetype !in listOf(CharacterArchetype.ROBOT, CharacterArchetype.KNIGHT, CharacterArchetype.NINJA, CharacterArchetype.ASTRONAUT, CharacterArchetype.PENGUIN, CharacterArchetype.GHOST)) {
+        if (ch.archetype !in listOf(CharacterArchetype.ROBOT, CharacterArchetype.KNIGHT, CharacterArchetype.NINJA, CharacterArchetype.ASTRONAUT, CharacterArchetype.PENGUIN, CharacterArchetype.GHOST, CharacterArchetype.CELESTIAL)) {
             mb.addBox(0f, -0.045f, 0.415f, 0.10f, 0.06f, 0.08f, 0xFF1F2937.toInt())
         }
 
@@ -283,6 +284,38 @@ object CharacterMeshBuilder {
                 mb.addSphere(0f, 0.42f, 0.40f, 0.07f, 0xFFEF4444.toInt(), 4, 6)
                 mb.addBox(0f, -0.26f, 0.28f, 0.42f, 0.26f, 0.18f, 0xFFF8FAFC.toInt())
             }
+            CharacterArchetype.CELESTIAL -> {
+                val gold = 0xFFFFD700.toInt()
+                val cyan = 0xFF00F5FF.toInt()
+                val magenta = 0xFFFF2EE6.toInt()
+                val obsidian = 0xFF0B1026.toInt()
+                // Radiant astral faceplate & piercing galaxy eyes
+                mb.addSphere(0f, 0f, 0f, 0.46f, obsidian, 8, 12)
+                mb.addBox(0f, 0.05f, 0.36f, 0.64f, 0.24f, 0.16f, 0xFF050816.toInt())
+                mb.addBox(-0.16f, 0.06f, 0.45f, 0.19f, 0.07f, 0.04f, cyan)
+                mb.addBox(0.16f, 0.06f, 0.45f, 0.19f, 0.07f, 0.04f, cyan)
+                // Third-eye star crystal
+                mb.addCone(0f, 0.19f, 0.42f, 0.065f, 0.15f, magenta, 5)
+                // Gold celestial cheek crests
+                mb.addBox(-0.42f, 0.06f, 0.12f, 0.12f, 0.32f, 0.30f, gold)
+                mb.addBox(0.42f, 0.06f, 0.12f, 0.12f, 0.32f, 0.30f, gold)
+                // Multi-tiered Starburst Archon Crown (8 radiant spikes + jewels)
+                mb.addRing(0f, 0.34f, 0f, 0.35f, 0.46f, gold, 16)
+                mb.addCone(0f, 0.56f, 0.36f, 0.095f, 0.42f, gold, 6)
+                mb.addCone(-0.26f, 0.52f, 0.26f, 0.08f, 0.32f, cyan, 6)
+                mb.addCone(0.26f, 0.52f, 0.26f, 0.08f, 0.32f, cyan, 6)
+                mb.addCone(-0.38f, 0.49f, 0f, 0.08f, 0.28f, gold, 5)
+                mb.addCone(0.38f, 0.49f, 0f, 0.08f, 0.28f, gold, 5)
+                mb.addCone(-0.26f, 0.52f, -0.26f, 0.08f, 0.30f, magenta, 5)
+                mb.addCone(0.26f, 0.52f, -0.26f, 0.08f, 0.30f, magenta, 5)
+                mb.addCone(0f, 0.54f, -0.36f, 0.09f, 0.36f, gold, 6)
+                mb.addSphere(0f, 0.42f, 0.44f, 0.085f, magenta, 5, 7)
+                // Double floating astral halos
+                mb.addRing(0f, 0.86f, 0f, 0.34f, 0.44f, gold, 18)
+                mb.addRing(0f, 0.96f, 0f, 0.52f, 0.60f, cyan, 20)
+                // Sun-ray spire behind crown
+                mb.addSphere(0f, 0.92f, -0.25f, 0.14f, magenta, 5, 7)
+            }
         }
         return mb.build()
     }
@@ -333,6 +366,37 @@ object CharacterMeshBuilder {
             CharacterArchetype.GHOST -> {
                 mb.addCone(0f, -0.42f, 0f, 0.36f, 0.38f, 0xFFBAE6FD.toInt(), 8)
             }
+            CharacterArchetype.CELESTIAL -> {
+                val gold = 0xFFFFD700.toInt()
+                val cyan = 0xFF00F5FF.toInt()
+                val magenta = 0xFFFF2EE6.toInt()
+                val nebula = 0xFF312E81.toInt()
+                // Ornate gold & obsidian shoulder pauldrons
+                mb.addBox(-0.44f, 0.30f, 0f, 0.34f, 0.22f, 0.46f, gold)
+                mb.addBox(0.44f, 0.30f, 0f, 0.34f, 0.22f, 0.46f, gold)
+                mb.addCone(-0.56f, 0.40f, 0f, 0.11f, 0.26f, cyan, 6)
+                mb.addCone(0.56f, 0.40f, 0f, 0.11f, 0.26f, cyan, 6)
+                // Glowing star-core crystal embedded on chest
+                mb.addSphere(0f, 0.05f, 0.27f, 0.14f, cyan, 5, 7)
+                mb.addRing(0f, 0.05f, 0.25f, 0.16f, 0.22f, gold, 12)
+                // Flowing royal nebula cape with gold hem
+                mb.addBox(0f, -0.14f, -0.31f, 0.78f, 0.96f, 0.08f, nebula)
+                mb.addBox(0f, -0.60f, -0.32f, 0.84f, 0.10f, 0.10f, gold)
+                // 6-wing Celestial Seraph Array! (3 fanned layers per side)
+                // Upper majestic gold-and-cyan wings
+                mb.addBox(-0.74f, 0.38f, -0.34f, 0.96f, 0.30f, 0.09f, gold)
+                mb.addBox(0.74f, 0.38f, -0.34f, 0.96f, 0.30f, 0.09f, gold)
+                mb.addBox(-1.18f, 0.50f, -0.38f, 0.56f, 0.22f, 0.08f, cyan)
+                mb.addBox(1.18f, 0.50f, -0.38f, 0.56f, 0.22f, 0.08f, cyan)
+                // Middle energy wings
+                mb.addBox(-0.68f, 0.06f, -0.36f, 0.82f, 0.24f, 0.08f, magenta)
+                mb.addBox(0.68f, 0.06f, -0.36f, 0.82f, 0.24f, 0.08f, magenta)
+                mb.addBox(-1.02f, 0.08f, -0.40f, 0.44f, 0.16f, 0.07f, 0xFFFFFFFF.toInt())
+                mb.addBox(1.02f, 0.08f, -0.40f, 0.44f, 0.16f, 0.07f, 0xFFFFFFFF.toInt())
+                // Lower radiant pinions
+                mb.addBox(-0.54f, -0.22f, -0.38f, 0.60f, 0.18f, 0.07f, cyan)
+                mb.addBox(0.54f, -0.22f, -0.38f, 0.60f, 0.18f, 0.07f, cyan)
+            }
             else -> Unit
         }
         return mb.build()
@@ -344,6 +408,10 @@ object CharacterMeshBuilder {
         mb.addBox(0f, -0.18f, 0f, 0.21f, 0.38f, 0.21f, shirtColor)
         mb.addBox(0f, -0.35f, 0f, 0.23f, 0.07f, 0.23f, ch.accentColor) // cuff trim
         mb.addSphere(0f, -0.47f, 0f, 0.115f, ch.skinColor, 4, 6)
+        if (ch.archetype == CharacterArchetype.CELESTIAL) {
+            mb.addRing(0f, -0.32f, 0f, 0.13f, 0.19f, 0xFFFFD700.toInt(), 10)
+            mb.addSphere(0f, -0.49f, 0f, 0.125f, 0xFF00F5FF.toInt(), 4, 6)
+        }
         return mb.build()
     }
 
@@ -352,7 +420,10 @@ object CharacterMeshBuilder {
         // Pivot at hip (0, 0, 0), hanging down to -0.55
         mb.addBox(0f, -0.21f, 0f, 0.24f, 0.40f, 0.24f, ch.pantsColor)
         mb.addBox(0f, -0.45f, 0.05f, 0.27f, 0.15f, 0.35f, ch.accentColor)
-        mb.addBox(0f, -0.53f, 0.05f, 0.28f, 0.05f, 0.37f, 0xFFF8FAFC.toInt()) // crisp sneaker sole
+        mb.addBox(0f, -0.53f, 0.05f, 0.28f, 0.05f, 0.37f, if (ch.archetype == CharacterArchetype.CELESTIAL) 0xFFFFD700.toInt() else 0xFFF8FAFC.toInt())
+        if (ch.archetype == CharacterArchetype.CELESTIAL) {
+            mb.addBox(0f, -0.22f, 0.12f, 0.16f, 0.28f, 0.06f, 0xFFFFD700.toInt()) // gold greave plate
+        }
         return mb.build()
     }
 

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -158,13 +161,32 @@ fun ShopScreen(
                             if (rarityFilter == null) GameCatalog.characters
                             else GameCatalog.characters.filter { it.rarity == rarityFilter }
                         }
+                        val mythicSkins = remember(filtered) { filtered.filter { it.rarity == SkinRarity.MYTHIC } }
+                        val regularSkins = remember(filtered) { filtered.filter { it.rarity != SkinRarity.MYTHIC } }
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 112.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filtered) { ch ->
+                            items(
+                                items = mythicSkins,
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) { ch ->
+                                val owned = ownedChars.contains(ch.id)
+                                val equipped = profile?.selectedCharId == ch.id
+                                MythicSkinBanner(
+                                    emoji = ch.emoji,
+                                    name = ch.nameRu,
+                                    desc = ch.descRu,
+                                    price = ch.price,
+                                    owned = owned,
+                                    equipped = equipped,
+                                    canAfford = coins >= ch.price,
+                                    onClick = { if (owned) onEquipChar(ch.id) else onBuyChar(ch.id) }
+                                )
+                            }
+                            items(regularSkins) { ch ->
                                 val owned = ownedChars.contains(ch.id)
                                 val equipped = profile?.selectedCharId == ch.id
                                 ShopTile(
@@ -307,13 +329,92 @@ private fun SpecialItemCard(
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = if (canAfford) TextDark else TextWhite, modifier = Modifier.width(14.dp).height(14.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("${item.price}", style = MaterialTheme.typography.labelSmall, color = if (canAfford) TextDark else TextWhite, fontWeight = FontWeight.Bold)
+                        Text(formatCoins(item.price), style = MaterialTheme.typography.labelSmall, color = if (canAfford) TextDark else TextWhite, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun MythicSkinBanner(
+    emoji: String,
+    name: String,
+    desc: String,
+    price: Int,
+    owned: Boolean,
+    equipped: Boolean,
+    canAfford: Boolean,
+    onClick: () -> Unit
+) {
+    val gradient = Brush.horizontalGradient(
+        listOf(Color(0xFF2E1065), Color(0xFF0C4A6E), Color(0xFF4A044E))
+    )
+    val borderBrush = Brush.horizontalGradient(
+        listOf(Color(0xFFFFD700), Color(0xFF00F5FF), Color(0xFFFF2EE6))
+    )
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(width = if (equipped) 3.dp else 2.2.dp, brush = borderBrush, shape = RoundedCornerShape(22.dp))
+            .background(brush = gradient, shape = RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .testTag("shop_char_celestial_archon")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF050816).copy(alpha = 0.72f),
+                modifier = Modifier.border(1.5.dp, Color(0xFFFFD700), RoundedCornerShape(16.dp))
+            ) {
+                Text(emoji, fontSize = 36.sp, modifier = Modifier.padding(12.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFFFF2EE6).copy(alpha = 0.30f)
+                ) {
+                    Text(
+                        text = "✨ МИФИК • ЭКСКЛЮЗИВ",
+                        fontSize = 10.sp,
+                        color = Color(0xFFFFD700),
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(name, style = MaterialTheme.typography.titleLarge, color = TextWhite, fontWeight = FontWeight.ExtraBold)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0F2FE), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            when {
+                equipped -> Surface(color = MintBright, shape = RoundedCornerShape(50)) {
+                    Text("Надето", style = MaterialTheme.typography.labelMedium, color = TextDark, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                owned -> Surface(color = CyanElectric, shape = RoundedCornerShape(50)) {
+                    Text("Выбрать", style = MaterialTheme.typography.labelMedium, color = TextDark, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                else -> Surface(color = if (canAfford) Color(0xFFFFD700) else Color(0xFF334155), shape = RoundedCornerShape(50)) {
+                    Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = if (canAfford) TextDark else Color(0xFFFFD700), modifier = Modifier.width(15.dp).height(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(formatCoins(price), style = MaterialTheme.typography.labelMedium, color = if (canAfford) TextDark else TextWhite, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatCoins(amount: Int): String =
+    amount.toString().reversed().chunked(3).joinToString(" ").reversed()
 
 @Composable
 private fun ShopTile(
@@ -385,7 +486,7 @@ private fun ShopTile(
                         Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = TextDark, modifier = Modifier.width(13.dp).height(13.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("$price", style = MaterialTheme.typography.labelSmall, color = TextDark)
+                            Text(formatCoins(price), style = MaterialTheme.typography.labelSmall, color = TextDark)
                         }
                     }
                 }

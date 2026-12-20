@@ -35,6 +35,8 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
     private lateinit var conveyorSlatMesh: GpuMesh
     private lateinit var beaconMesh: GpuMesh
     private lateinit var decoyCloudMesh: GpuMesh
+    private lateinit var celestialOrbMesh: GpuMesh
+    private lateinit var celestialRingMesh: GpuMesh
 
     private var menuTime = 0f
     private var lastFrameNs = System.nanoTime()
@@ -112,6 +114,8 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         conveyorSlatMesh = MeshBuilder().apply { addBox(0f, 0f, 0f, 0.35f, 0.05f, 1.85f, 0xFFFACC15.toInt(), false) }.build()
         beaconMesh = MeshBuilder().apply { addCylinder(0f, 0f, 0f, 0.42f, 11.5f, 0xFFFFFFFF.toInt(), 10) }.build()
         decoyCloudMesh = MeshBuilder().apply { addSphere(0f, 0.9f, 0f, 1.35f, 0xFFE2E8F0.toInt(), 6, 8) }.build()
+        celestialOrbMesh = MeshBuilder().apply { addSphere(0f, 0f, 0f, 0.16f, 0xFFFFFFFF.toInt(), 5, 7) }.build()
+        celestialRingMesh = MeshBuilder().apply { addRing(0f, 0f, 0f, 1.05f, 1.18f, 0xFFFFFFFF.toInt(), 24) }.build()
         CharacterMeshBuilder.clearCache()
     }
 
@@ -128,6 +132,13 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         menuTime += dt
 
         state.step(dt)
+
+        // Pitch-black blindfold frame while seeker waits for hiders during HIDING countdown!
+        if (state.renderMode == RenderMode.GAMEPLAY && state.phase == "HIDING" && state.localPlayer()?.role == "SEEKER") {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            return
+        }
 
         val map = state.worldMap
         val fogHex = map.mapId.fogHex
@@ -345,7 +356,7 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
             GLES20.glUniform3f(uTint, 1f, 1f, 1f)
         }
 
-        val scaleY = if (crouching || hidden) 0.72f else 1.0f
+        val scaleY = if (hidden) 0.62f else if (crouching) 0.72f else 1.0f
         val bob = if (moving) sin(animPhase * 2f) * 0.055f else sin(menuTime * 3.2f) * 0.025f
         val swing = if (moving) sin(animPhase) * (if (running) 46f else 28f) else 0f
         val lean = if (running) 14f else if (crouching) 18f else 0f
@@ -391,6 +402,58 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         rig.accessory?.let { accMesh ->
             System.arraycopy(headMat, 0, modelMatrix, 0, 16)
             drawMesh(accMesh, alpha)
+        }
+
+        // Animated Mythic Cosmic Aura for the 1,000,000-coin Celestial Archon skin!
+        if (charId == "celestial_archon" && alpha > 0.25f) {
+            val shimmer = 0.5f + 0.5f * sin(menuTime * 4.5f)
+            // Radiant pulsing mandala ring on ground
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, y + 0.05f, z)
+            val groundPulse = 1.25f + sin(menuTime * 5f) * 0.16f
+            Matrix.scaleM(modelMatrix, 0, groundPulse, 1f, groundPulse)
+            GLES20.glUniform3f(uTint, 1f, 0.25f + shimmer * 0.6f, 0.9f)
+            drawMesh(celestialRingMesh, 0.85f * alpha)
+
+            // Rotating tilted inner gold ring
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, y + 1.25f, z)
+            Matrix.rotateM(modelMatrix, 0, menuTime * 55f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, 28f, 1f, 0f, 0f)
+            GLES20.glUniform3f(uTint, 1f, 0.86f, 0.15f)
+            drawMesh(celestialRingMesh, 0.78f * alpha)
+
+            // Counter-rotating outer cyan galaxy ring
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, y + 1.35f, z)
+            Matrix.rotateM(modelMatrix, 0, -menuTime * 42f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, -32f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, 1.24f, 1f, 1.24f)
+            GLES20.glUniform3f(uTint, 0f, 0.95f, 1f)
+            drawMesh(celestialRingMesh, 0.68f * alpha)
+
+            // 4 orbiting star orbs around the Archon
+            val orbColors = arrayOf(
+                floatArrayOf(1f, 0.85f, 0.12f),
+                floatArrayOf(0f, 0.96f, 1f),
+                floatArrayOf(1f, 0.2f, 0.9f),
+                floatArrayOf(1f, 1f, 1f)
+            )
+            for (k in 0 until 4) {
+                val a = menuTime * 2.6f + k * 1.5708f
+                val rad = 1.28f + sin(menuTime * 3.5f + k) * 0.12f
+                val ox = x + cos(a) * rad
+                val oz = z + sin(a) * rad
+                val oy = y + 1.25f + sin(menuTime * 3.8f + k * 1.4f) * 0.42f
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, ox, oy, oz)
+                val os = 0.85f + sin(menuTime * 8f + k) * 0.25f
+                Matrix.scaleM(modelMatrix, 0, os, os, os)
+                val c = orbColors[k]
+                GLES20.glUniform3f(uTint, c[0], c[1], c[2])
+                drawMesh(celestialOrbMesh, 0.95f * alpha)
+            }
+            GLES20.glUniform3f(uTint, 1f, 1f, 1f)
         }
     }
 

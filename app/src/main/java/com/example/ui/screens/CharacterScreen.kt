@@ -92,14 +92,16 @@ fun CharacterScreen(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                color = IndigoDeep.copy(alpha = 0.66f),
+                color = IndigoDeep.copy(alpha = 0.72f),
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.padding(bottom = 10.dp)
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .border(1.2.dp, Color(activeChar.rarity.colorHex).copy(alpha = 0.8f), RoundedCornerShape(50))
             ) {
                 Text(
                     text = "${activeChar.emoji} ${activeChar.nameRu} (${activeChar.rarity.titleRu}) • ${activeGadget?.let { "${it.emoji} ${it.nameRu}" } ?: "Свайпните для вращения"}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = CyanElectric,
+                    color = if (activeChar.rarity == com.example.model.SkinRarity.MYTHIC) Color(0xFFFFD700) else CyanElectric,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
