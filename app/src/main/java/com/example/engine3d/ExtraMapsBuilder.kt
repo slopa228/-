@@ -172,6 +172,7 @@ object ExtraMapsBuilder {
             SpawnPoint(9f, 3.2f, -22.5f), SpawnPoint(22f, 0f, 8f), SpawnPoint(-16f, 0f, 8f),
             SpawnPoint(0f, 0f, 21f), SpawnPoint(16f, 0f, -8f)
         )
+        MapDetailsBuilder.addDetails(MapId.CASTLE, mb)
         return WorldMap(
             mapId = MapId.CASTLE,
             mesh = mb.build(),
@@ -299,6 +300,7 @@ object ExtraMapsBuilder {
             SpawnPoint(11f, 3.2f, -20.5f), SpawnPoint(-14f, 0f, 3f), SpawnPoint(14f, 0f, 3f),
             SpawnPoint(0f, 0f, 19f), SpawnPoint(-24f, 0f, 0f)
         )
+        MapDetailsBuilder.addDetails(MapId.MUSEUM, mb)
         return WorldMap(
             mapId = MapId.MUSEUM,
             mesh = mb.build(),

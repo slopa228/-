@@ -626,6 +626,183 @@ class GameRepository(
         Result.failure(e)
     }
 
+    // ---- Owner Admin Panel Helpers (verified server-side by Firestore isAdmin() rules) ----
+
+    fun isCurrentUserAdmin(): Boolean {
+        val user = auth.currentUser ?: return false
+        return user.email.equals(ADMIN_EMAIL, ignoreCase = true) && user.isEmailVerified
+    }
+
+    suspend fun fetchAllUsersForAdmin(): Result<List<UserProfile>> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        return try {
+            val snap = db.collection("users").limit(100).get().await()
+            val users = snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .sortedWith(compareByDescending<UserProfile> { it.coins }.thenByDescending { it.wins })
+            Result.success(users)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "users")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAllRoomsForAdmin(): Result<List<GameRoom>> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        return try {
+            val snap = db.collection("rooms").limit(60).get().await()
+            val rooms = snap.toObjects(GameRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+            Result.success(rooms)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "rooms")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminAdjustCoins(targetUserId: String, delta: Long): Result<Long> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        if (targetUserId.isBlank() || !Regex("^[a-zA-Z0-9_\\-]+$").matches(targetUserId)) {
+            return Result.failure(IllegalArgumentException("Некорректный ID игрока."))
+        }
+        val path = "users/$targetUserId"
+        return try {
+            val userRef = db.collection("users").document(targetUserId)
+            val lbRef = db.collection("leaderboard").document(targetUserId)
+            val newCoins = db.runTransaction { tx ->
+                val userSnap = tx.get(userRef)
+                if (!userSnap.exists()) throw IllegalStateException("Профиль игрока не найден.")
+                val lbSnap = tx.get(lbRef)
+                val current = userSnap.getLong("coins") ?: 0L
+                val updated = (current + delta).coerceIn(0L, 10_000_000L)
+                tx.update(
+                    userRef,
+                    mapOf(
+                        "coins" to updated,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                if (lbSnap.exists()) {
+                    tx.update(
+                        lbRef,
+                        mapOf(
+                            "coins" to updated,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                updated
+            }.await()
+            Result.success(newCoins)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminSetCoins(targetUserId: String, exactCoins: Long): Result<Long> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        if (targetUserId.isBlank() || !Regex("^[a-zA-Z0-9_\\-]+$").matches(targetUserId)) {
+            return Result.failure(IllegalArgumentException("Некорректный ID игрока."))
+        }
+        val clamped = exactCoins.coerceIn(0L, 10_000_000L)
+        val path = "users/$targetUserId"
+        return try {
+            val userRef = db.collection("users").document(targetUserId)
+            val lbRef = db.collection("leaderboard").document(targetUserId)
+            db.runTransaction { tx ->
+                val userSnap = tx.get(userRef)
+                if (!userSnap.exists()) throw IllegalStateException("Профиль игрока не найден.")
+                val lbSnap = tx.get(lbRef)
+                tx.update(
+                    userRef,
+                    mapOf(
+                        "coins" to clamped,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                if (lbSnap.exists()) {
+                    tx.update(
+                        lbRef,
+                        mapOf(
+                            "coins" to clamped,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }.await()
+            Result.success(clamped)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUnlockAllItems(targetUserId: String): Result<Unit> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        if (targetUserId.isBlank() || !Regex("^[a-zA-Z0-9_\\-]+$").matches(targetUserId)) {
+            return Result.failure(IllegalArgumentException("Некорректный ID игрока."))
+        }
+        val path = "users/$targetUserId"
+        return try {
+            val allChars = GameCatalog.characters.map { it.id }.distinct().take(30)
+            val allAccAndGadgets = (GameCatalog.accessories.map { it.id } + GameCatalog.specialItems.map { it.id }).distinct().take(30)
+            db.collection("users").document(targetUserId).update(
+                mapOf(
+                    "unlockedChars" to allChars,
+                    "unlockedAccessories" to allAccAndGadgets,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteRoom(roomCode: String): Result<Unit> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(SecurityException("Доступ только для администратора."))
+        }
+        val code = roomCode.trim().uppercase()
+        if (!Regex("^[A-Z0-9]{6}$").matches(code)) {
+            return Result.failure(IllegalArgumentException("Некорректный код комнаты."))
+        }
+        return try {
+            db.collection("rooms").document(code).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "rooms/$code")
+            Result.failure(e)
+        }
+    }
+
+    companion object {
+        const val ADMIN_EMAIL = "ognenuidrakon@gmail.com"
+    }
+
     private fun logIfFirestoreError(error: Throwable, op: OperationType, path: String) {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()

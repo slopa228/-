@@ -78,6 +78,20 @@ class GameViewModel(
     private val _lobbyTargetPlayers = MutableStateFlow(6)
     val lobbyTargetPlayers: StateFlow<Int> = _lobbyTargetPlayers.asStateFlow()
 
+    val isAdmin: Boolean = repository.isCurrentUserAdmin()
+
+    private val _adminUsers = MutableStateFlow<List<UserProfile>>(emptyList())
+    val adminUsers: StateFlow<List<UserProfile>> = _adminUsers.asStateFlow()
+
+    private val _adminRooms = MutableStateFlow<List<GameRoom>>(emptyList())
+    val adminRooms: StateFlow<List<GameRoom>> = _adminRooms.asStateFlow()
+
+    private val _adminLoading = MutableStateFlow(false)
+    val adminLoading: StateFlow<Boolean> = _adminLoading.asStateFlow()
+
+    private val _adminError = MutableStateFlow<String?>(null)
+    val adminError: StateFlow<String?> = _adminError.asStateFlow()
+
     val settings: StateFlow<LocalSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), LocalSettings())
 
@@ -192,12 +206,110 @@ class GameViewModel(
     }
 
     fun navigate(target: AppRoute) {
+        if (target == AppRoute.ADMIN && !isAdmin) {
+            showToast("Доступ только для администратора")
+            return
+        }
         audioEngine.playClick()
         _route.value = target
         engineState.renderMode = when (target) {
             AppRoute.CHARACTER, AppRoute.SHOP -> RenderMode.CHARACTER_PREVIEW
             AppRoute.GAMEPLAY -> RenderMode.GAMEPLAY
             else -> RenderMode.MENU
+        }
+        if (target == AppRoute.ADMIN && isAdmin) {
+            refreshAdminData()
+        }
+    }
+
+    fun refreshAdminData() {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminLoading.value = true
+            _adminError.value = null
+            val usersRes = repository.fetchAllUsersForAdmin()
+            val roomsRes = repository.fetchAllRoomsForAdmin()
+            usersRes.onSuccess { _adminUsers.value = it }
+                .onFailure { _adminError.value = it.localizedMessage ?: "Нет доступа к списку игроков. Обновите правила Firestore." }
+            roomsRes.onSuccess { _adminRooms.value = it }
+                .onFailure {
+                    if (_adminError.value == null) {
+                        _adminError.value = it.localizedMessage ?: "Нет доступа к списку комнат."
+                    }
+                }
+            _adminLoading.value = false
+        }
+    }
+
+    fun adminAdjustCoins(targetUserId: String, targetName: String, delta: Long) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminLoading.value = true
+            repository.adminAdjustCoins(targetUserId, delta)
+                .onSuccess { newCoins ->
+                    showToast("$targetName: баланс $newCoins 🪙")
+                    _adminUsers.value = _adminUsers.value.map {
+                        if (it.userId == targetUserId) it.copy(coins = newCoins) else it
+                    }
+                }
+                .onFailure { e ->
+                    _adminError.value = e.localizedMessage
+                    showToast(e.localizedMessage ?: "Ошибка выдачи монет")
+                }
+            _adminLoading.value = false
+        }
+    }
+
+    fun adminSetCoins(targetUserId: String, targetName: String, exactCoins: Long) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminLoading.value = true
+            repository.adminSetCoins(targetUserId, exactCoins)
+                .onSuccess { newCoins ->
+                    showToast("$targetName: баланс установлен $newCoins 🪙")
+                    _adminUsers.value = _adminUsers.value.map {
+                        if (it.userId == targetUserId) it.copy(coins = newCoins) else it
+                    }
+                }
+                .onFailure { e ->
+                    _adminError.value = e.localizedMessage
+                    showToast(e.localizedMessage ?: "Ошибка изменения баланса")
+                }
+            _adminLoading.value = false
+        }
+    }
+
+    fun adminUnlockAllForUser(targetUserId: String, targetName: String) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminLoading.value = true
+            repository.adminUnlockAllItems(targetUserId)
+                .onSuccess {
+                    showToast("Открыты все скины и предметы для $targetName!")
+                    refreshAdminData()
+                }
+                .onFailure { e ->
+                    _adminError.value = e.localizedMessage
+                    showToast(e.localizedMessage ?: "Ошибка разблокировки")
+                }
+            _adminLoading.value = false
+        }
+    }
+
+    fun adminDeleteRoom(roomCode: String) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminLoading.value = true
+            repository.adminDeleteRoom(roomCode)
+                .onSuccess {
+                    showToast("Комната $roomCode закрыта")
+                    _adminRooms.value = _adminRooms.value.filterNot { it.roomCode == roomCode }
+                }
+                .onFailure { e ->
+                    _adminError.value = e.localizedMessage
+                    showToast(e.localizedMessage ?: "Не удалось закрыть комнату")
+                }
+            _adminLoading.value = false
         }
     }
 

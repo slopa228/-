@@ -172,6 +172,7 @@ object MapBuilder {
             SpawnPoint(10f, 0f, 0f), SpawnPoint(-15f, 0f, 0f), SpawnPoint(2f, 0f, 14f),
             SpawnPoint(20f, 0f, 6f), SpawnPoint(-20f, 0f, 16f)
         )
+        MapDetailsBuilder.addDetails(MapId.SCHOOL, mb)
         return WorldMap(
             mapId = MapId.SCHOOL,
             mesh = mb.build(),
@@ -267,6 +268,7 @@ object MapBuilder {
             SpawnPoint(-5f, 0f, 14f), SpawnPoint(18f, 0f, 14f), SpawnPoint(5f, 0f, 12f),
             SpawnPoint(-17f, 0f, -4f), SpawnPoint(12f, 0f, 2f)
         )
+        MapDetailsBuilder.addDetails(MapId.HOUSE, mb)
         return WorldMap(
             mapId = MapId.HOUSE,
             mesh = mb.build(),
@@ -367,6 +369,7 @@ object MapBuilder {
             SpawnPoint(-12f, 0f, 0f), SpawnPoint(12f, 0f, 0f), SpawnPoint(0f, 0f, -18f),
             SpawnPoint(0f, 0f, 18f), SpawnPoint(-6f, 0f, -14f)
         )
+        MapDetailsBuilder.addDetails(MapId.CITY, mb)
         return WorldMap(
             mapId = MapId.CITY,
             mesh = mb.build(),
@@ -471,6 +474,7 @@ object MapBuilder {
             SpawnPoint(11f, 0f, 1f), SpawnPoint(-4f, 0f, 15f), SpawnPoint(6f, 0f, 14f),
             SpawnPoint(-20f, 0f, 10f), SpawnPoint(20f, 0f, -1f)
         )
+        MapDetailsBuilder.addDetails(MapId.FOREST, mb)
         return WorldMap(
             mapId = MapId.FOREST,
             mesh = mb.build(),
@@ -554,6 +558,7 @@ object MapBuilder {
             SpawnPoint(-19f, 0f, 1f), SpawnPoint(19f, 0f, 1f), SpawnPoint(-4f, 0f, 10f),
             SpawnPoint(5f, 0f, -10f), SpawnPoint(14f, 0f, -6f)
         )
+        MapDetailsBuilder.addDetails(MapId.FACTORY, mb)
         return WorldMap(
             mapId = MapId.FACTORY,
             mesh = mb.build(),
@@ -650,6 +655,7 @@ object MapBuilder {
             SpawnPoint(-12f, 0f, 4f), SpawnPoint(12f, 0f, 4f), SpawnPoint(-11f, 0f, -1f),
             SpawnPoint(11f, 0f, -1f), SpawnPoint(0f, 0f, -8f)
         )
+        MapDetailsBuilder.addDetails(MapId.MALL, mb)
         return WorldMap(
             mapId = MapId.MALL,
             mesh = mb.build(),

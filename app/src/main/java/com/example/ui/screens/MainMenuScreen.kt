@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Leaderboard
@@ -71,6 +72,7 @@ fun MainMenuScreen(
     selectedMap: MapId,
     isBusy: Boolean,
     canClaimDaily: Boolean,
+    isAdmin: Boolean = false,
     onQuickPlay: () -> Unit,
     onNavigate: (AppRoute) -> Unit,
     onOpenDaily: () -> Unit,
@@ -153,6 +155,17 @@ fun MainMenuScreen(
                 ) {
                     IconButton(onClick = onOpenLeaderboard, modifier = Modifier.testTag("leaderboard_btn")) {
                         Icon(Icons.Default.Leaderboard, contentDescription = "Таблица лидеров", tint = CyanElectric)
+                    }
+                }
+                if (isAdmin) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF3B0764),
+                        modifier = Modifier.border(1.2.dp, AmberGold, RoundedCornerShape(14.dp))
+                    ) {
+                        IconButton(onClick = { onNavigate(AppRoute.ADMIN) }, modifier = Modifier.testTag("admin_panel_btn")) {
+                            Icon(Icons.Default.AdminPanelSettings, contentDescription = "Админ-панель", tint = AmberGold)
+                        }
                     }
                 }
                 CoinBadge(coins = profile?.coins ?: 0L, onClick = { onNavigate(AppRoute.SHOP) })

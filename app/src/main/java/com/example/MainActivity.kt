@@ -51,6 +51,7 @@ import com.example.engine3d.GameEngineState
 import com.example.engine3d.GameRenderer
 import com.example.engine3d.RenderMode
 import com.example.model.AppRoute
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.CharacterScreen
 import com.example.ui.screens.DailyRewardsDialog
 import com.example.ui.screens.FriendsLobbyScreen
@@ -222,6 +223,10 @@ private fun AuthenticatedGameApp(
     val showDaily by vm.showDailyDialog.collectAsStateWithLifecycle()
     val showLeaderboard by vm.showLeaderboardDialog.collectAsStateWithLifecycle()
     val targetPlayers by vm.lobbyTargetPlayers.collectAsStateWithLifecycle()
+    val adminUsers by vm.adminUsers.collectAsStateWithLifecycle()
+    val adminRooms by vm.adminRooms.collectAsStateWithLifecycle()
+    val adminLoading by vm.adminLoading.collectAsStateWithLifecycle()
+    val adminError by vm.adminError.collectAsStateWithLifecycle()
 
     val todayEpochDay = remember { System.currentTimeMillis() / 86_400_000L }
     val canClaimDaily = (profile?.lastDailyClaimDay ?: 0L) < todayEpochDay
@@ -240,6 +245,7 @@ private fun AuthenticatedGameApp(
                 selectedMap = settings.selectedMap,
                 isBusy = isBusy,
                 canClaimDaily = canClaimDaily,
+                isAdmin = vm.isAdmin,
                 onQuickPlay = { vm.startQuickMatch() },
                 onNavigate = { vm.navigate(it) },
                 onOpenDaily = { vm.setDailyDialogVisible(true) },
@@ -308,6 +314,20 @@ private fun AuthenticatedGameApp(
                     vm.detachListenersBeforeSignOut()
                     signOut(credentialManager, scope)
                 },
+                onBack = { vm.navigate(AppRoute.MAIN_MENU) }
+            )
+
+            AppRoute.ADMIN -> AdminPanelScreen(
+                currentUserId = currentUserId,
+                users = adminUsers,
+                rooms = adminRooms,
+                isLoading = adminLoading,
+                errorMessage = adminError,
+                onRefresh = { vm.refreshAdminData() },
+                onAdjustCoins = { uid, name, delta -> vm.adminAdjustCoins(uid, name, delta) },
+                onSetCoins = { uid, name, exact -> vm.adminSetCoins(uid, name, exact) },
+                onUnlockAll = { uid, name -> vm.adminUnlockAllForUser(uid, name) },
+                onDeleteRoom = { code -> vm.adminDeleteRoom(code) },
                 onBack = { vm.navigate(AppRoute.MAIN_MENU) }
             )
 

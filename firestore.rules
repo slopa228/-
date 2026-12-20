@@ -11,6 +11,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'ognenuidrakon@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -103,10 +109,10 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    // 1. Private User Profile (owner-only)
+    // 1. Private User Profile (owner-only, plus verified owner admin)
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
-      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
 
       allow create: if isSignedIn() && isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -116,19 +122,22 @@ service cloud.firestore {
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) &&
-                       request.auth.uid == userId &&
                        isValidUserProfile(incoming()) &&
                        incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coins', 'wins', 'losses', 'foundTotal', 'selectedCharId', 'shirtColorHex', 'accessoryId', 'unlockedChars', 'unlockedAccessories', 'dailyStreak', 'lastDailyClaimDay', 'updatedAt']);
+                       incoming().createdAt == existing().createdAt && (
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coins', 'wins', 'losses', 'foundTotal', 'selectedCharId', 'shirtColorHex', 'accessoryId', 'unlockedChars', 'unlockedAccessories', 'dailyStreak', 'lastDailyClaimDay', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'wins', 'losses', 'unlockedChars', 'unlockedAccessories', 'updatedAt']))
+                       );
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
 
-    // 2. Public Leaderboard (owner writes, signed-in reads where publicEntry == true)
+    // 2. Public Leaderboard (owner writes, signed-in reads where publicEntry == true, admin can adjust stats/coins)
     match /leaderboard/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && resource.data.publicEntry == true;
+      allow list: if isSignedIn() && (resource.data.publicEntry == true || isAdmin());
 
       allow create: if isSignedIn() && isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -138,10 +147,13 @@ service cloud.firestore {
                        isValidLeaderboardEntry(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) &&
-                       request.auth.uid == userId &&
                        isValidLeaderboardEntry(incoming()) &&
-                       incoming().userId == existing().userId &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'losses', 'coins', 'selectedCharId', 'publicEntry', 'updatedAt']);
+                       incoming().userId == existing().userId && (
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'losses', 'coins', 'selectedCharId', 'publicEntry', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'wins', 'losses', 'updatedAt']))
+                       );
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
@@ -149,7 +161,7 @@ service cloud.firestore {
     // 3. Multiplayer Game Rooms
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && resource.data.openMatch == true && resource.data.status == 'WAITING';
+      allow list: if isSignedIn() && ((resource.data.openMatch == true && resource.data.status == 'WAITING') || isAdmin());
 
       allow create: if isSignedIn() && isValidId(roomId) &&
                        incoming().roomCode == roomId &&
@@ -190,7 +202,7 @@ service cloud.firestore {
                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'phaseEndsAtMs', 'winnerSide', 'updatedAt']))
                        );
 
-      allow delete: if isSignedIn() && isValidId(roomId) && request.auth.uid == existing().hostId;
+      allow delete: if isSignedIn() && isValidId(roomId) && (request.auth.uid == existing().hostId || isAdmin());
 
       // 4. Per-player real-time 3D state inside a room (no list rule needed; read per member doc!)
       match /players/{playerId} {

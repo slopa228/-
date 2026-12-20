@@ -126,6 +126,7 @@ enum class AppRoute {
     SHOP,
     CHARACTER,
     SETTINGS,
+    ADMIN,
     GAMEPLAY
 }
 
