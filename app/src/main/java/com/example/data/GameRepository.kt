@@ -212,6 +212,31 @@ class GameRepository(
         }
     }
 
+    suspend fun purchaseGadget(profile: UserProfile, gadgetId: String, price: Int): Result<Unit> {
+        val uid = try { requireUserId() } catch (e: Exception) { return Result.failure(e) }
+        val path = "users/$uid"
+        return try {
+            if (profile.unlockedAccessories.contains(gadgetId)) return Result.success(Unit)
+            if (profile.coins < price) return Result.failure(IllegalStateException("Недостаточно монет"))
+            val newList = (profile.unlockedAccessories + gadgetId).distinct().take(30)
+            val newCoins = (profile.coins - price).coerceAtLeast(0L)
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "coins" to newCoins,
+                    "unlockedAccessories" to newList,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            syncLeaderboardInternal(profile.copy(coins = newCoins, unlockedAccessories = newList))
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun claimDailyReward(profile: UserProfile, todayEpochDay: Long): Result<Int> {
         val uid = try { requireUserId() } catch (e: Exception) { return Result.failure(e) }
         val path = "users/$uid"

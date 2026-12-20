@@ -28,16 +28,34 @@ data class HudSnapshot(
     val localFound: Boolean = false,
     val localHidden: Boolean = false,
     val localCrouching: Boolean = false,
+    val localSprinting: Boolean = false,
     val stamina: Float = 1f,
     val nearHidingSpotLabel: String? = null,
     val canTagTargetName: String? = null,
     val nearestHiderDistance: Float = 99f,
     val nearestHiderAngleRad: Float = 0f,
     val radarDots: List<RadarDot> = emptyList(),
-    val statusBanner: String? = null
+    val statusBanner: String? = null,
+    val equippedGadgetId: String = "",
+    val gadgetUsesLeft: Int = 0,
+    val gadgetCooldownSec: Int = 0,
+    val scannerActive: Boolean = false,
+    val turboActive: Boolean = false,
+    val cloakActive: Boolean = false,
+    val compassActive: Boolean = false,
+    val compassDistance: Float = 0f,
+    val compassAngleRad: Float = 0f,
+    val camYawDeg: Float = 0f
 )
 
-data class RadarDot(val dx: Float, val dz: Float, val isSeeker: Boolean, val isFound: Boolean, val isLocal: Boolean)
+data class RadarDot(
+    val dx: Float,
+    val dz: Float,
+    val isSeeker: Boolean,
+    val isFound: Boolean,
+    val isLocal: Boolean,
+    val isDecoy: Boolean = false
+)
 
 class GameEngineState(private val audioEngine: AudioEngine) {
     @Volatile var renderMode: RenderMode = RenderMode.MENU
@@ -62,9 +80,24 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     @Volatile private var jumpRequested: Boolean = false
     @Volatile private var interactRequested: Boolean = false
 
-    // Third-person camera orbit
+    // Third-person camera orbit (smoothed toward targets)
     @Volatile var camYaw: Float = 0f
     @Volatile var camPitch: Float = 24f
+    @Volatile private var targetCamYaw: Float = 0f
+    @Volatile private var targetCamPitch: Float = 24f
+    @Volatile private var targetPreviewYaw: Float = 25f
+
+    // Special ~5000-coin gadget runtime state
+    @Volatile var equippedGadgetId: String = ""
+    @Volatile var gadgetUsesLeft: Int = 0
+    @Volatile var gadgetCooldownSec: Float = 0f
+    @Volatile var scannerActiveUntilMs: Long = 0L
+    @Volatile var turboActiveUntilMs: Long = 0L
+    @Volatile var cloakActiveUntilMs: Long = 0L
+    @Volatile var compassActiveUntilMs: Long = 0L
+    @Volatile var decoyActiveUntilMs: Long = 0L
+    @Volatile var decoyX: Float = 0f
+    @Volatile var decoyZ: Float = 0f
 
     // Match state
     val players = java.util.concurrent.CopyOnWriteArrayList<PlayerRenderState>()
@@ -85,6 +118,8 @@ class GameEngineState(private val audioEngine: AudioEngine) {
 
     private var stamina: Float = 1f
     private var stepTimer: Float = 0f
+    private var turboTrailTimer: Float = 0f
+    private var decoySmokeTimer: Float = 0f
     private var lastCountdownSec: Int = -1
     private var roundEndFired: Boolean = false
     private val botTargets = mutableMapOf<String, Pair<Float, Float>>()
@@ -93,6 +128,78 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     private var bannerTimer: Float = 0f
 
     @Volatile var hudSnapshot: HudSnapshot = HudSnapshot()
+
+    fun isLocalCloaked(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs < cloakActiveUntilMs
+
+    fun resetGadgetForNewRound() {
+        val def = GameCatalog.specialItemById(equippedGadgetId)
+        gadgetUsesLeft = if (def != null && def.maxUsesPerRound > 0) def.maxUsesPerRound else 0
+        gadgetCooldownSec = 0f
+        scannerActiveUntilMs = 0L
+        turboActiveUntilMs = 0L
+        cloakActiveUntilMs = 0L
+        compassActiveUntilMs = 0L
+        decoyActiveUntilMs = 0L
+    }
+
+    fun activateGadget(): Boolean {
+        if (phase != "HIDING" && phase != "SEEKING") return false
+        val def = GameCatalog.specialItemById(equippedGadgetId) ?: return false
+        val lp = localPlayer() ?: return false
+        if (lp.found) return false
+
+        if (def.maxUsesPerRound > 0) {
+            if (gadgetUsesLeft <= 0) return false
+            gadgetUsesLeft -= 1
+        } else {
+            if (gadgetCooldownSec > 0f) return false
+            gadgetCooldownSec = def.cooldownSec.toFloat()
+        }
+
+        val now = System.currentTimeMillis()
+        when (def.id) {
+            "gadget_scanner" -> {
+                scannerActiveUntilMs = now + def.durationSec * 1000L
+                audioEngine.playHorn()
+                showBanner("📡 СКАНЕР: Все игроки видны 2 сек.!")
+                spawnBurst(lp.x, lp.y + 0.6f, lp.z, 0xFF00E5FF.toInt(), 16)
+            }
+            "gadget_turbo" -> {
+                turboActiveUntilMs = now + def.durationSec * 1000L
+                stamina = 1f
+                audioEngine.playJump()
+                showBanner("⚡ ТУРБО: +35% скорости на 4 сек.!")
+                spawnBurst(lp.x, lp.y, lp.z, 0xFFFACC15.toInt(), 14)
+            }
+            "gadget_cloak" -> {
+                cloakActiveUntilMs = now + def.durationSec * 1000L
+                audioEngine.playHide()
+                showBanner("🫧 НЕВИДИМОСТЬ на 4 сек.!")
+                spawnBurst(lp.x, lp.y + 0.4f, lp.z, 0xFFA855F7.toInt(), 16)
+            }
+            "gadget_decoy" -> {
+                decoyActiveUntilMs = now + def.durationSec * 1000L
+                decoyX = lp.x
+                decoyZ = lp.z
+                audioEngine.playHide()
+                showBanner("💨 ПРИМАНКА установлена на 5 сек.!")
+                spawnBurst(decoyX, lp.y + 0.5f, decoyZ, 0xFFE2E8F0.toInt(), 22)
+            }
+            "gadget_compass" -> {
+                compassActiveUntilMs = now + def.durationSec * 1000L
+                audioEngine.playClick()
+                showBanner("🧭 ЭХО-КОМПАС активен (3 сек.)!")
+                spawnBurst(lp.x, lp.y + 0.5f, lp.z, 0xFFFF6B35.toInt(), 12)
+            }
+        }
+        return true
+    }
+
+    fun applyRemoteRoundFinished(winner: String) {
+        roundEndFired = true
+        phase = "FINISHED"
+        winnerSide = winner
+    }
 
     fun setMap(mapId: MapId) {
         if (activeMapId == mapId) return
@@ -121,12 +228,14 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     }
 
     fun addCameraDrag(dx: Float, dy: Float) {
-        val sens = 0.24f * cameraSensitivity
+        val clampedDx = dx.coerceIn(-90f, 90f)
+        val clampedDy = dy.coerceIn(-90f, 90f)
+        val sens = 0.17f * cameraSensitivity
         if (renderMode == RenderMode.CHARACTER_PREVIEW) {
-            previewYaw = (previewYaw + dx * 0.65f) % 360f
+            targetPreviewYaw = (targetPreviewYaw + clampedDx * 0.55f) % 360f
         } else {
-            camYaw = (camYaw - dx * sens) % 360f
-            camPitch = (camPitch + dy * sens * 0.72f).coerceIn(8f, 62f)
+            targetCamYaw = (targetCamYaw - clampedDx * sens) % 360f
+            targetCamPitch = (targetCamPitch + clampedDy * sens * 0.68f).coerceIn(10f, 58f)
         }
     }
 
@@ -146,10 +255,12 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         seekerUid = assignedSeekerUid
         roundEndFired = false
         crouchToggled = false
+        sprintHeld = false
         stamina = 1f
         particles.clear()
         botTargets.clear()
         botDecisionTimer.clear()
+        resetGadgetForNewRound()
 
         val list = mutableListOf<PlayerRenderState>()
         val spawns = worldMap.hiderSpawns.shuffled()
@@ -181,6 +292,9 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             x = localSpawn.x, y = localSpawn.y, z = localSpawn.z, yaw = localSpawn.yaw
         )
         camYaw = localSpawn.yaw + 180f
+        targetCamYaw = camYaw
+        targetCamPitch = 24f
+        camPitch = 24f
 
         // Add human remote players
         remotePlayers.filter { it.userId != localUserUid }.forEach { rp ->
@@ -321,8 +435,19 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         }
 
         if (renderMode != RenderMode.GAMEPLAY) {
-            previewYaw = (previewYaw + dt * 16f) % 360f
+            targetPreviewYaw = (targetPreviewYaw + dt * 16f) % 360f
+            previewYaw = lerpAngleDeg(previewYaw, targetPreviewYaw, (dt * 12f).coerceAtMost(1f))
             return
+        }
+
+        // Smooth camera orbit interpolation for silky mobile feel
+        val camLerp = (dt * 14f).coerceAtMost(1f)
+        camYaw = lerpAngleDeg(camYaw, targetCamYaw, camLerp)
+        camPitch += (targetCamPitch - camPitch) * camLerp
+
+        // Update gadget cooldown
+        if (gadgetCooldownSec > 0f) {
+            gadgetCooldownSec = (gadgetCooldownSec - dt).coerceAtLeast(0f)
         }
 
         val nowMs = System.currentTimeMillis()
@@ -353,13 +478,14 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         // Step local player physics
         if (local != null) {
             val seekerFrozen = (local.role == "SEEKER" && phase == "HIDING")
+            val turboActive = nowMs < turboActiveUntilMs
             val moveMag = sqrt(joyX * joyX + joyY * joyY).coerceAtMost(1f)
-            val wantsRun = sprintHeld && stamina > 0.08f && !crouchToggled && !local.hiddenInSpot && moveMag > 0.25f
+            val wantsRun = (sprintHeld || turboActive) && stamina > 0.08f && !crouchToggled && !local.hiddenInSpot && moveMag > 0.25f
 
-            if (wantsRun) stamina = (stamina - dt * 0.28f).coerceAtLeast(0f)
-            else stamina = (stamina + dt * 0.20f).coerceAtMost(1f)
+            if (wantsRun && !turboActive) stamina = (stamina - dt * 0.26f).coerceAtLeast(0f)
+            else stamina = (stamina + dt * 0.22f).coerceAtMost(1f)
 
-            val speed = when {
+            val baseSpeed = when {
                 seekerFrozen || local.hiddenInSpot -> 0f
                 local.found -> 6.5f
                 crouchToggled -> 3.0f
@@ -367,6 +493,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                 local.role == "SEEKER" -> 6.9f
                 else -> 5.8f
             }
+            val speed = if (turboActive && baseSpeed > 0f) baseSpeed * 1.35f else baseSpeed
 
             // World-space movement relative to camera yaw
             val camRad = Math.toRadians(camYaw.toDouble()).toFloat()
@@ -388,12 +515,27 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                 val resolved = resolveCollision(local.x, local.y, local.z, targetX, targetZ, 0.45f)
                 local.x = resolved.first
                 local.z = resolved.second
-                local.yaw = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
-                local.animPhase += dt * (if (wantsRun) 13f else if (crouchToggled) 5f else 9f)
+                val desiredYaw = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
+                local.yaw = lerpAngleDeg(local.yaw, desiredYaw, (dt * 14f).coerceAtMost(1f))
+                local.animPhase += dt * (if (wantsRun) 13.5f else if (crouchToggled) 5f else 9f)
                 stepTimer += dt
-                if (stepTimer > (if (wantsRun) 0.26f else 0.38f) && local.onGround && !crouchToggled) {
+                if (stepTimer > (if (wantsRun) 0.25f else 0.38f) && local.onGround && !crouchToggled) {
                     stepTimer = 0f
                     audioEngine.playStep()
+                }
+                if (turboActive) {
+                    turboTrailTimer += dt
+                    if (turboTrailTimer > 0.08f) {
+                        turboTrailTimer = 0f
+                        spawnBurst(local.x, local.y - 0.1f, local.z, 0xFFFACC15.toInt(), 2)
+                    }
+                }
+            }
+            if (nowMs < decoyActiveUntilMs) {
+                decoySmokeTimer += dt
+                if (decoySmokeTimer > 0.25f) {
+                    decoySmokeTimer = 0f
+                    spawnBurst(decoyX, 0.1f, decoyZ, 0xFFE2E8F0.toInt(), 3)
                 }
             }
 
@@ -482,10 +624,10 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             val p = players[i]
             if (p.isLocal) continue
             if (!p.isBot) {
-                p.x += (p.targetX - p.x) * (dt * 9f).coerceAtMost(1f)
-                p.y += (p.targetY - p.y) * (dt * 9f).coerceAtMost(1f)
-                p.z += (p.targetZ - p.z) * (dt * 9f).coerceAtMost(1f)
-                p.yaw = p.targetYaw
+                p.x += (p.targetX - p.x) * (dt * 10f).coerceAtMost(1f)
+                p.y += (p.targetY - p.y) * (dt * 10f).coerceAtMost(1f)
+                p.z += (p.targetZ - p.z) * (dt * 10f).coerceAtMost(1f)
+                p.yaw = lerpAngleDeg(p.yaw, p.targetYaw, (dt * 12f).coerceAtMost(1f))
                 if (p.moving) p.animPhase += dt * (if (p.running) 12f else 8f)
             } else {
                 stepBot(i, p, dt)
@@ -507,11 +649,21 @@ class GameEngineState(private val audioEngine: AudioEngine) {
 
         // Build HUD radar snapshot
         val lp = localPlayer()
+        val scannerActive = nowMs < scannerActiveUntilMs
+        val turboActive = nowMs < turboActiveUntilMs
+        val cloakActive = nowMs < cloakActiveUntilMs
+        val compassActive = nowMs < compassActiveUntilMs
+        val decoyActive = nowMs < decoyActiveUntilMs
+
         var nearestDist = 99f
         var nearestAngle = 0f
-        if (lp != null && lp.role == "SEEKER") {
-            val nearest = players.filter { it.role == "HIDER" && !it.found }
-                .minByOrNull { distSq(lp.x, lp.z, it.x, it.z) }
+        if (lp != null && (lp.role == "SEEKER" || compassActive)) {
+            val candidates = if (lp.role == "SEEKER") {
+                players.filter { it.role == "HIDER" && !it.found }
+            } else {
+                players.filter { it.role == "SEEKER" }
+            }
+            val nearest = candidates.minByOrNull { distSq(lp.x, lp.z, it.x, it.z) }
             if (nearest != null) {
                 nearestDist = sqrt(distSq(lp.x, lp.z, nearest.x, nearest.z))
                 nearestAngle = atan2(nearest.x - lp.x, nearest.z - lp.z)
@@ -519,15 +671,30 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         }
 
         val dots = if (lp != null) {
-            players.mapNotNull { p ->
-                // Hiders always see seeker; seeker sees close or unhidden hiders faintly
+            val list = players.mapNotNull { p ->
                 val dx = (p.x - lp.x) / (worldMap.halfWidth * 1.1f)
                 val dz = (p.z - lp.z) / (worldMap.halfDepth * 1.1f)
-                val show = p.isLocal || p.role == "SEEKER" || p.found || (lp.role == "SEEKER" && sqrt(distSq(lp.x, lp.z, p.x, p.z)) < 14f)
+                val cloakedRemote = !p.isLocal && p.hiddenInSpot && p.role == "HIDER" && scannerActive
+                val show = p.isLocal ||
+                    p.role == "SEEKER" ||
+                    p.found ||
+                    (scannerActive && !cloakedRemote) ||
+                    (lp.role == "SEEKER" && sqrt(distSq(lp.x, lp.z, p.x, p.z)) < 14f)
                 if (show) RadarDot(dx.coerceIn(-1f, 1f), dz.coerceIn(-1f, 1f), p.role == "SEEKER", p.found, p.isLocal)
                 else null
+            }.toMutableList()
+            if (decoyActive) {
+                val dx = (decoyX - lp.x) / (worldMap.halfWidth * 1.1f)
+                val dz = (decoyZ - lp.z) / (worldMap.halfDepth * 1.1f)
+                list += RadarDot(dx.coerceIn(-1f, 1f), dz.coerceIn(-1f, 1f), false, false, false, isDecoy = true)
             }
+            list
         } else emptyList()
+
+        val gadgetDef = GameCatalog.specialItemById(equippedGadgetId)
+        val cdDisplay = if (gadgetDef != null && gadgetDef.maxUsesPerRound == 0) {
+            kotlin.math.ceil(gadgetCooldownSec.toDouble()).toInt().coerceAtLeast(0)
+        } else 0
 
         hudSnapshot = HudSnapshot(
             phase = phase,
@@ -538,13 +705,24 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             localFound = lp?.found ?: false,
             localHidden = lp?.hiddenInSpot ?: false,
             localCrouching = crouchToggled,
+            localSprinting = lp?.running ?: false,
             stamina = stamina,
             nearHidingSpotLabel = nearSpotLabel,
             canTagTargetName = canTagName,
             nearestHiderDistance = nearestDist,
             nearestHiderAngleRad = nearestAngle,
             radarDots = dots,
-            statusBanner = localHidingBanner
+            statusBanner = localHidingBanner,
+            equippedGadgetId = equippedGadgetId,
+            gadgetUsesLeft = gadgetUsesLeft,
+            gadgetCooldownSec = cdDisplay,
+            scannerActive = scannerActive,
+            turboActive = turboActive,
+            cloakActive = cloakActive,
+            compassActive = compassActive,
+            compassDistance = nearestDist,
+            compassAngleRad = nearestAngle,
+            camYawDeg = camYaw
         )
     }
 
@@ -563,6 +741,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         val target = players[idx]
         if (target.found) return
         players[idx] = target.copy(found = true, hiddenInSpot = false)
+        cloakActiveUntilMs = 0L // tagging reveals cloaked seeker
         audioEngine.playCatch()
         spawnBurst(target.x, target.y, target.z, 0xFFFFC107.toInt(), 20)
         spawnBurst(target.x, target.y + 0.3f, target.z, 0xFFFF4D6D.toInt(), 12)
@@ -684,6 +863,12 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             if (hitNewZ) z = oldZ
         }
         return x to z
+    }
+
+    private fun lerpAngleDeg(current: Float, target: Float, t: Float): Float {
+        var diff = ((target - current + 540f) % 360f) - 180f
+        if (diff < -180f) diff += 360f
+        return (current + diff * t) % 360f
     }
 
     private fun distSq(x1: Float, z1: Float, x2: Float, z2: Float): Float {

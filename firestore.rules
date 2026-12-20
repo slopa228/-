@@ -28,7 +28,7 @@ service cloud.firestore {
     }
 
     function isValidMapId(m) {
-      return m in ['SCHOOL', 'HOUSE', 'CITY', 'FOREST', 'FACTORY', 'MALL'];
+      return m in ['SCHOOL', 'HOUSE', 'CITY', 'FOREST', 'FACTORY', 'MALL', 'CASTLE', 'MUSEUM'];
     }
 
     function isValidRoomStatus(s) {

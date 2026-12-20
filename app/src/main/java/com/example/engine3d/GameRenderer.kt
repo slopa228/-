@@ -33,6 +33,8 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
     private lateinit var particleMesh: GpuMesh
     private lateinit var ringMesh: GpuMesh
     private lateinit var conveyorSlatMesh: GpuMesh
+    private lateinit var beaconMesh: GpuMesh
+    private lateinit var decoyCloudMesh: GpuMesh
 
     private var menuTime = 0f
     private var lastFrameNs = System.nanoTime()
@@ -108,6 +110,8 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         particleMesh = MeshBuilder().apply { addBox(0f, 0f, 0f, 0.24f, 0.24f, 0.24f, 0xFFFFFFFF.toInt(), false) }.build()
         ringMesh = MeshBuilder().apply { addRing(0f, 0.05f, 0f, 0.72f, 0.94f, 0xFFFF4D6D.toInt(), 18) }.build()
         conveyorSlatMesh = MeshBuilder().apply { addBox(0f, 0f, 0f, 0.35f, 0.05f, 1.85f, 0xFFFACC15.toInt(), false) }.build()
+        beaconMesh = MeshBuilder().apply { addCylinder(0f, 0f, 0f, 0.42f, 11.5f, 0xFFFFFFFF.toInt(), 10) }.build()
+        decoyCloudMesh = MeshBuilder().apply { addSphere(0f, 0.9f, 0f, 1.35f, 0xFFE2E8F0.toInt(), 6, 8) }.build()
         CharacterMeshBuilder.clearCache()
     }
 
@@ -157,11 +161,11 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
             RenderMode.GAMEPLAY -> {
                 val lp = state.localPlayer()
                 val tx = lp?.x ?: 0f
-                val ty = (lp?.y ?: 0f) + if (lp?.crouching == true) 1.0f else 1.45f
+                val ty = (lp?.y ?: 0f) + if (lp?.crouching == true) 1.0f else 1.48f
                 val tz = lp?.z ?: 0f
                 val yawRad = Math.toRadians(state.camYaw.toDouble()).toFloat()
                 val pitchRad = Math.toRadians(state.camPitch.toDouble()).toFloat()
-                val desiredDist = 7.4f
+                val desiredDist = if (lp?.running == true) 8.1f else 7.3f
                 val offX = sin(yawRad) * cos(pitchRad) * desiredDist
                 val offY = sin(pitchRad) * desiredDist
                 val offZ = cos(yawRad) * cos(pitchRad) * desiredDist
@@ -228,13 +232,20 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
                 drawShadow = quality.shadowEnabled
             )
         } else {
-            // Gameplay: render all players!
+            // Gameplay: render all players + active gadget VFX!
+            val nowMs = System.currentTimeMillis()
+            val scannerActive = nowMs < state.scannerActiveUntilMs
+            val localCloaked = nowMs < state.cloakActiveUntilMs
+            val turboActive = nowMs < state.turboActiveUntilMs
             val local = state.localPlayer()
+
             for (p in state.players) {
-                // Hide remote hiders inside hiding spots from seekers slightly (subtle peek glow only when very close)
-                val alphaOverride = if (p.found) 0.42f else if (p.hiddenInSpot && !p.isLocal) {
-                    if (local?.role == "SEEKER") 0.18f else 0.65f
-                } else 1f
+                val alphaOverride = when {
+                    p.found -> 0.40f
+                    p.isLocal && localCloaked -> 0.42f
+                    p.hiddenInSpot && !p.isLocal -> if (local?.role == "SEEKER") 0.16f else 0.65f
+                    else -> 1f
+                }
                 drawSingleCharacter(
                     x = p.x, y = p.y, z = p.z, yaw = p.yaw,
                     charId = p.charId,
@@ -250,6 +261,43 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
                     drawShadow = quality.shadowEnabled,
                     alpha = alphaOverride
                 )
+
+                // Turbo golden ring under local player
+                if (p.isLocal && turboActive) {
+                    val pulse = 1.15f + sin(menuTime * 14f) * 0.22f
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, p.x, p.y + 0.08f, p.z)
+                    Matrix.scaleM(modelMatrix, 0, pulse, 1f, pulse)
+                    GLES20.glUniform3f(uTint, 1f, 0.85f, 0.15f)
+                    drawMesh(ringMesh, 0.85f)
+                    GLES20.glUniform3f(uTint, 1f, 1f, 1f)
+                }
+
+                // Scanner vertical glowing beacon beams visible for 2 seconds!
+                if (scannerActive && !p.isLocal && !p.found && !(p.hiddenInSpot && p.role == "HIDER")) {
+                    val isSeekerTarget = p.role == "SEEKER"
+                    val pulse = 0.85f + sin(menuTime * 16f) * 0.25f
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+                    Matrix.scaleM(modelMatrix, 0, pulse, 1f, pulse)
+                    if (isSeekerTarget) GLES20.glUniform3f(uTint, 1f, 0.25f, 0.4f)
+                    else GLES20.glUniform3f(uTint, 0f, 0.92f, 1f)
+                    GLES20.glDepthMask(false)
+                    drawMesh(beaconMesh, 0.42f)
+                    GLES20.glDepthMask(true)
+                    GLES20.glUniform3f(uTint, 1f, 1f, 1f)
+                }
+            }
+
+            // Decoy smoke cloud
+            if (nowMs < state.decoyActiveUntilMs) {
+                val puff = 0.92f + sin(menuTime * 7f) * 0.18f
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, state.decoyX, 0.1f, state.decoyZ)
+                Matrix.scaleM(modelMatrix, 0, puff, puff * 0.9f, puff)
+                GLES20.glUniform3f(uTint, 0.85f, 0.95f, 1f)
+                drawMesh(decoyCloudMesh, 0.58f)
+                GLES20.glUniform3f(uTint, 1f, 1f, 1f)
             }
         }
 

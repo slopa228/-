@@ -23,6 +23,7 @@ class SettingsStore(private val context: Context) {
     private val keyMusic = booleanPreferencesKey("music_enabled")
     private val keyMap = stringPreferencesKey("selected_map")
     private val keyBots = booleanPreferencesKey("fill_with_bots")
+    private val keyGadget = stringPreferencesKey("equipped_gadget_id")
 
     val settingsFlow: Flow<LocalSettings> = context.applicationContext.settingsDataStore.data.map { prefs ->
         LocalSettings(
@@ -31,7 +32,8 @@ class SettingsStore(private val context: Context) {
             sfxEnabled = prefs[keySfx] ?: true,
             musicEnabled = prefs[keyMusic] ?: true,
             selectedMap = MapId.fromId(prefs[keyMap] ?: MapId.SCHOOL.name),
-            fillWithBots = prefs[keyBots] ?: true
+            fillWithBots = prefs[keyBots] ?: true,
+            equippedGadgetId = prefs[keyGadget] ?: ""
         )
     }
 
@@ -57,5 +59,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setFillWithBots(fill: Boolean) {
         context.applicationContext.settingsDataStore.edit { it[keyBots] = fill }
+    }
+
+    suspend fun setEquippedGadgetId(gadgetId: String) {
+        context.applicationContext.settingsDataStore.edit { it[keyGadget] = gadgetId }
     }
 }

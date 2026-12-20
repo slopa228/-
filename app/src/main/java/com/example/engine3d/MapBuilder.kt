@@ -10,6 +10,8 @@ object MapBuilder {
         MapId.FOREST -> buildForest()
         MapId.FACTORY -> buildFactory()
         MapId.MALL -> buildMall()
+        MapId.CASTLE -> ExtraMapsBuilder.buildCastle()
+        MapId.MUSEUM -> ExtraMapsBuilder.buildMuseum()
     }
 
     private fun MeshBuilder.addWall(
@@ -135,6 +137,11 @@ object MapBuilder {
         spots += HidingSpot(spots.size, 12f, 0f, 9f, "Мат")
         mb.addSolidBox(cols, 18f, 0f, -10f, 2.0f, 1.5f, 2.0f, 0xFF3B82F6.toInt())
         spots += HidingSpot(spots.size, 18f, 0f, -10f, "Ящик с мячами")
+        // Extra trophy cabinet & gym corner alcove
+        mb.addSolidBox(cols, 2f, 0f, -17.5f, 2.2f, 2.6f, 1.3f, 0xFFF59E0B.toInt())
+        spots += HidingSpot(spots.size, 2f, 0f, -17.5f, "Витрина кубков")
+        mb.addSolidBox(cols, 20.5f, 0f, 15.5f, 2.0f, 1.8f, 1.6f, 0xFFA855F7.toInt())
+        spots += HidingSpot(spots.size, 20.5f, 0f, 15.5f, "Под трибуной")
         // Potted plants
         listOf(-22f to 0f, 5f to 0f, 21f to -14f, 21f to 14f).forEach { (px, pz) ->
             mb.addCylinder(px, 0f, pz, 0.55f, 0.7f, 0xFFB45309.toInt(), 8)
@@ -567,6 +574,11 @@ object MapBuilder {
             mb.addCylinder(px, 0f, pz, 0.7f, 0.75f, 0xFFD946EF.toInt(), 8)
             mb.addSphere(px, 1.5f, pz, 0.95f, 0xFF22C55E.toInt(), 5, 7)
         }
+        // Extra security booth & secret storage alcove
+        mb.addSolidBox(cols, 0f, 0f, -19f, 2.8f, 2.6f, 1.6f, 0xFF334155.toInt())
+        spots += HidingSpot(spots.size, 0f, 0f, -19f, "Пост охраны")
+        mb.addSolidBox(cols, 13.5f, 0f, 18f, 2.2f, 2.0f, 1.8f, 0xFF0EA5E9.toInt())
+        spots += HidingSpot(spots.size, 13.5f, 0f, 18f, "Подсобка")
 
         val hiderSpawns = listOf(
             SpawnPoint(-17f, 3.2f, -15f), SpawnPoint(17f, 3.2f, -15f), SpawnPoint(0f, 3.2f, -17f),

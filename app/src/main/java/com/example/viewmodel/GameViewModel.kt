@@ -87,6 +87,8 @@ class GameViewModel(
     private var hudPollJob: Job? = null
     private var lastObservedMembersKey = ""
     private var activeRoundStartedForNumber = -1
+    private var lastFinishedRoundNumber = -1
+    private var lastRecordedRoundNumber = -1
 
     init {
         engineState.onLocalTagPlayer = { targetUid, isBot ->
@@ -114,6 +116,7 @@ class GameViewModel(
             settingsStore.settingsFlow.collect { s ->
                 engineState.cameraSensitivity = s.cameraSensitivity
                 engineState.graphicsQuality = s.graphicsQuality
+                engineState.equippedGadgetId = s.equippedGadgetId
                 if (_route.value != AppRoute.GAMEPLAY) {
                     engineState.setMap(s.selectedMap)
                 }
@@ -173,7 +176,7 @@ class GameViewModel(
     private fun syncPreviewToProfile(p: UserProfile) {
         engineState.previewCharId = p.selectedCharId
         engineState.previewShirtHex = p.shirtColorHex
-        engineState.previewAccessoryId = p.accessoryId
+        engineState.previewAccessoryId = if (GameCatalog.isGadgetId(p.accessoryId)) "none" else p.accessoryId
     }
 
     fun showToast(msg: String) {
@@ -337,6 +340,68 @@ class GameViewModel(
         }
     }
 
+    fun buyGadget(gadgetId: String) {
+        val p = _profile.value ?: return
+        val gadget = GameCatalog.specialItemById(gadgetId) ?: return
+        if (p.unlockedAccessories.contains(gadgetId)) {
+            equipGadget(gadgetId)
+            return
+        }
+        if (p.coins < gadget.price) {
+            showToast("Не хватает монет (${gadget.price})")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.purchaseGadget(p, gadget.id, gadget.price)
+            _isBusy.value = false
+            res.onSuccess {
+                audioEngine.playCoin()
+                settingsStore.setEquippedGadgetId(gadget.id)
+                engineState.equippedGadgetId = gadget.id
+                showToast("Куплен: ${gadget.emoji} ${gadget.nameRu}!")
+            }.onFailure {
+                showToast(it.localizedMessage ?: "Ошибка покупки")
+            }
+        }
+    }
+
+    fun equipGadget(gadgetId: String) {
+        val p = _profile.value ?: return
+        if (gadgetId.isNotEmpty() && !p.unlockedAccessories.contains(gadgetId)) {
+            showToast("Сначала купите предмет в магазине")
+            return
+        }
+        audioEngine.playClick()
+        engineState.equippedGadgetId = gadgetId
+        engineState.resetGadgetForNewRound()
+        viewModelScope.launch {
+            settingsStore.setEquippedGadgetId(gadgetId)
+        }
+        val def = GameCatalog.specialItemById(gadgetId)
+        if (def != null) showToast("Экипирован: ${def.emoji} ${def.nameRu}")
+        else showToast("Предмет снят")
+    }
+
+    fun activateGadget() {
+        val ok = engineState.activateGadget()
+        if (!ok) {
+            val def = GameCatalog.specialItemById(engineState.equippedGadgetId)
+            if (def == null) {
+                showToast("Купите спецпредмет в магазине")
+            } else if (def.maxUsesPerRound > 0 && engineState.gadgetUsesLeft <= 0) {
+                showToast("Заряд на этот раунд израсходован")
+            } else if (engineState.gadgetCooldownSec > 0f) {
+                showToast("Перезарядка: ${kotlin.math.ceil(engineState.gadgetCooldownSec.toDouble()).toInt()} сек.")
+            }
+        }
+    }
+
+    fun toggleSprint() {
+        engineState.sprintHeld = !engineState.sprintHeld
+        audioEngine.playClick()
+    }
+
     fun claimDailyReward() {
         val p = _profile.value ?: return
         val today = System.currentTimeMillis() / 86_400_000L
@@ -446,9 +511,8 @@ class GameViewModel(
                         }
                         audioEngine.playHorn()
                         engineState.showBanner("ПОИСКИ НАЧАЛИСЬ!")
-                    } else if (updated.status == "FINISHED" && engineState.phase != "FINISHED") {
-                        engineState.phase = "FINISHED"
-                        engineState.winnerSide = updated.winnerSide
+                    } else if (updated.status == "FINISHED" && lastFinishedRoundNumber != updated.roundNumber.toInt()) {
+                        onRemoteRoundFinished(updated)
                     }
                 }
         }
@@ -503,6 +567,9 @@ class GameViewModel(
     private fun beginLocalMatchSimulation(room: GameRoom) {
         val p = _profile.value ?: return
         _roundResult.value = null
+        lastFinishedRoundNumber = -1
+        lastRecordedRoundNumber = -1
+        engineState.equippedGadgetId = settings.value.equippedGadgetId
         engineState.setMap(room.mapEnum())
         engineState.roundNumber = room.roundNumber.toInt()
         engineState.phase = "HIDING"
@@ -539,7 +606,7 @@ class GameViewModel(
                         profile = p,
                         role = lp.role,
                         found = lp.found,
-                        hiddenInSpot = lp.hiddenInSpot,
+                        hiddenInSpot = lp.hiddenInSpot || engineState.isLocalCloaked(),
                         crouching = lp.crouching,
                         moving = lp.moving,
                         running = lp.running,
@@ -554,13 +621,80 @@ class GameViewModel(
         }
     }
 
+    private fun resolveSeekerName(room: GameRoom?): String {
+        val seekerId = room?.seekerId?.ifBlank { engineState.seekerUid } ?: engineState.seekerUid
+        return _roomPlayers.value.firstOrNull { it.userId == seekerId }?.displayName
+            ?: engineState.players.firstOrNull { it.uid == seekerId || it.role == "SEEKER" }?.displayName
+            ?: "Искатель"
+    }
+
+    private fun onRemoteRoundFinished(room: GameRoom) {
+        val roundNum = room.roundNumber.toInt()
+        if (lastFinishedRoundNumber == roundNum && _roundResult.value != null) return
+        val winner = room.winnerSide.ifBlank { "HIDERS" }
+        engineState.applyRemoteRoundFinished(winner)
+        val hiders = engineState.players.filter { it.role == "HIDER" }
+        val foundCount = hiders.count { it.found }
+        val totalHiders = hiders.size.coerceAtLeast(1)
+        emitRoundResult(
+            winnerSide = winner,
+            foundCount = foundCount,
+            totalHiders = totalHiders,
+            roundNum = roundNum,
+            room = room,
+            playAudio = true,
+            writePhaseToRoom = false
+        )
+    }
+
     private fun handleRoundFinished(winnerSide: String, foundCount: Int, totalHiders: Int) {
         val room = _currentRoom.value
-        val p = _profile.value
+        val roundNum = room?.roundNumber?.toInt() ?: engineState.roundNumber
+        emitRoundResult(
+            winnerSide = winnerSide,
+            foundCount = foundCount,
+            totalHiders = totalHiders,
+            roundNum = roundNum,
+            room = room,
+            playAudio = false, // engineState.finishRound already played win/lose audio locally
+            writePhaseToRoom = true
+        )
+    }
+
+    private fun emitRoundResult(
+        winnerSide: String,
+        foundCount: Int,
+        totalHiders: Int,
+        roundNum: Int,
+        room: GameRoom?,
+        playAudio: Boolean,
+        writePhaseToRoom: Boolean
+    ) {
+        if (lastFinishedRoundNumber == roundNum && _roundResult.value != null) return
+        lastFinishedRoundNumber = roundNum
+
         val lp = engineState.localPlayer()
-        val localWon = (winnerSide == "SEEKER" && lp?.role == "SEEKER") || (winnerSide == "HIDERS" && lp?.role == "HIDER")
-        val seekerName = engineState.players.firstOrNull { it.role == "SEEKER" }?.displayName ?: "Искатель"
-        val myFoundBonus = if (lp?.role == "SEEKER") foundCount * 20 else 0
+        val myRole = if (room?.seekerId == currentUserId) "SEEKER" else (lp?.role ?: "HIDER")
+        val localWon = (winnerSide == "SEEKER" && myRole == "SEEKER") || (winnerSide == "HIDERS" && myRole == "HIDER")
+        val seekerName = resolveSeekerName(room)
+        val survivingNames = engineState.players
+            .filter { it.role == "HIDER" && !it.found }
+            .map { it.displayName }
+            .distinct()
+            .take(5)
+        val winnerLabel = if (winnerSide == "SEEKER") {
+            "Победил искатель: $seekerName!"
+        } else if (survivingNames.isNotEmpty()) {
+            "Победили прячущиеся: ${survivingNames.joinToString(", ")}"
+        } else {
+            "Победили прячущиеся!"
+        }
+
+        if (playAudio) {
+            if (localWon) audioEngine.playWin() else audioEngine.playLose()
+        }
+
+        val myFoundBonus = if (myRole == "SEEKER") foundCount * 20 else 0
         val coinsEarned = 20 + (if (localWon) 65 else 0) + myFoundBonus
 
         _roundResult.value = RoundResultSummary(
@@ -569,21 +703,29 @@ class GameViewModel(
             coinsEarned = coinsEarned,
             foundCount = foundCount,
             totalHiders = totalHiders,
-            roundNumber = engineState.roundNumber,
+            roundNumber = roundNum,
             seekerName = seekerName,
-            durationSeconds = (300 - engineState.hudSnapshot.remainingSec).coerceIn(1, 300)
+            durationSeconds = (300 - engineState.hudSnapshot.remainingSec).coerceIn(1, 300),
+            winnerLabel = winnerLabel,
+            winnerNames = if (winnerSide == "SEEKER") listOf(seekerName) else survivingNames
         )
+        engineState.showBanner(winnerLabel)
+        showToast(winnerLabel)
+
+        val shouldRecord = lastRecordedRoundNumber != roundNum
+        if (shouldRecord) lastRecordedRoundNumber = roundNum
 
         viewModelScope.launch {
-            if (p != null) {
+            val p = _profile.value
+            if (shouldRecord && p != null) {
                 repository.recordMatchResult(
                     profile = p,
                     won = localWon,
                     coinsEarned = coinsEarned,
-                    foundCount = if (lp?.role == "SEEKER") foundCount else 0
+                    foundCount = if (myRole == "SEEKER") foundCount else 0
                 )
             }
-            if (room != null && room.status != "FINISHED") {
+            if (writePhaseToRoom && room != null && room.status != "FINISHED") {
                 repository.advanceRoomPhase(room.roomCode, "FINISHED", 0L, winnerSide)
             }
         }
@@ -608,6 +750,8 @@ class GameViewModel(
         _roomPlayers.value = emptyList()
         _roundResult.value = null
         activeRoundStartedForNumber = -1
+        lastFinishedRoundNumber = -1
+        lastRecordedRoundNumber = -1
         if (room != null) {
             viewModelScope.launch {
                 repository.leaveRoom(room.roomCode)

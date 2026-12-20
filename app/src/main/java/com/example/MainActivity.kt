@@ -274,15 +274,20 @@ private fun AuthenticatedGameApp(
 
             AppRoute.SHOP -> ShopScreen(
                 profile = profile,
+                equippedGadgetId = settings.equippedGadgetId,
+                onDragRotate = { dx, dy -> vm.engineState.addCameraDrag(dx, dy) },
                 onBuyChar = { vm.buyCharacter(it) },
                 onEquipChar = { vm.equipCharacter(it) },
                 onBuyAccessory = { vm.buyAccessory(it) },
                 onEquipAccessory = { vm.equipAccessory(it) },
+                onBuyGadget = { vm.buyGadget(it) },
+                onEquipGadget = { vm.equipGadget(it) },
                 onBack = { vm.navigate(AppRoute.MAIN_MENU) }
             )
 
             AppRoute.CHARACTER -> CharacterScreen(
                 profile = profile,
+                equippedGadgetId = settings.equippedGadgetId,
                 onDragRotate = { dx, dy -> vm.engineState.addCameraDrag(dx, dy) },
                 onEquipChar = { vm.equipCharacter(it) },
                 onEquipColor = { vm.equipShirtColor(it) },
@@ -309,6 +314,7 @@ private fun AuthenticatedGameApp(
             AppRoute.GAMEPLAY -> GameplayScreen(
                 hud = hud,
                 roomCode = room?.roomCode,
+                isHost = room?.hostId == currentUserId,
                 roundResult = roundResult,
                 onJoystick = { x, y ->
                     vm.engineState.joyX = x
@@ -317,9 +323,8 @@ private fun AuthenticatedGameApp(
                 onCameraDrag = { dx, dy -> vm.engineState.addCameraDrag(dx, dy) },
                 onJump = { vm.engineState.requestJump() },
                 onToggleCrouch = { vm.engineState.toggleCrouch() },
-                onSprintChange = { held ->
-                    vm.engineState.sprintHeld = !vm.engineState.sprintHeld && held
-                },
+                onToggleSprint = { vm.toggleSprint() },
+                onActivateGadget = { vm.activateGadget() },
                 onInteract = { vm.engineState.requestInteract() },
                 onNextRound = { vm.playNextRoundFromResult() },
                 onExitMatch = { vm.leaveCurrentRoom() }

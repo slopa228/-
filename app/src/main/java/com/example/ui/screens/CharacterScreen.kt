@@ -50,6 +50,7 @@ import com.example.ui.theme.TextWhite
 @Composable
 fun CharacterScreen(
     profile: UserProfile?,
+    equippedGadgetId: String,
     onDragRotate: (dx: Float, dy: Float) -> Unit,
     onEquipChar: (String) -> Unit,
     onEquipColor: (String) -> Unit,
@@ -65,6 +66,7 @@ fun CharacterScreen(
     val ownedChars = profile?.unlockedChars ?: GameCatalog.starterCharIds
     val ownedAcc = profile?.unlockedAccessories ?: listOf("none")
     val activeChar = GameCatalog.characterById(selectedCharId)
+    val activeGadget = GameCatalog.specialItemById(equippedGadgetId)
 
     Column(
         modifier = Modifier
@@ -95,7 +97,7 @@ fun CharacterScreen(
                 modifier = Modifier.padding(bottom = 10.dp)
             ) {
                 Text(
-                    text = "${activeChar.emoji} ${activeChar.nameRu} • Свайпните для вращения",
+                    text = "${activeChar.emoji} ${activeChar.nameRu} (${activeChar.rarity.titleRu}) • ${activeGadget?.let { "${it.emoji} ${it.nameRu}" } ?: "Свайпните для вращения"}",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyanElectric,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -114,8 +116,8 @@ fun CharacterScreen(
                     .padding(vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 15 Characters
-                Text("Герои (${ownedChars.size}/15)", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+                // 25 Characters
+                Text("Герои (${ownedChars.size}/${GameCatalog.characters.size})", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -123,11 +125,12 @@ fun CharacterScreen(
                     items(GameCatalog.characters) { ch ->
                         val owned = ownedChars.contains(ch.id)
                         val active = selectedCharId == ch.id
+                        val rarityCol = Color(ch.rarity.colorHex)
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = if (active) IndigoCard else Color(0xFF1A1742),
                             modifier = Modifier
-                                .border(if (active) 2.dp else 1.dp, if (active) MintBright else GlassBorder, RoundedCornerShape(16.dp))
+                                .border(if (active) 2.2.dp else 1.2.dp, if (active) MintBright else rarityCol.copy(alpha = if (owned) 0.7f else 0.35f), RoundedCornerShape(16.dp))
                                 .clickable { if (owned) onEquipChar(ch.id) else onOpenShop() }
                                 .testTag("char_pick_${ch.id}")
                         ) {

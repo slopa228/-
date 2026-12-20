@@ -137,7 +137,9 @@ data class RoundResultSummary(
     val totalHiders: Int,
     val roundNumber: Int,
     val seekerName: String,
-    val durationSeconds: Int
+    val durationSeconds: Int,
+    val winnerLabel: String = "",
+    val winnerNames: List<String> = emptyList()
 )
 
 data class LocalSettings(
@@ -146,5 +148,6 @@ data class LocalSettings(
     val sfxEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
     val selectedMap: MapId = MapId.SCHOOL,
-    val fillWithBots: Boolean = true
+    val fillWithBots: Boolean = true,
+    val equippedGadgetId: String = ""
 )

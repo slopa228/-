@@ -4,7 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -168,54 +169,77 @@ fun ScreenTopBar(
 fun VirtualJoystick(
     modifier: Modifier = Modifier,
     size: Dp = 132.dp,
+    sprinting: Boolean = false,
     onMove: (x: Float, y: Float) -> Unit
 ) {
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
-    val knobColor = CyanElectric
+    var isPressed by remember { mutableStateOf(false) }
+    val knobColor = if (sprinting) AmberGold else CyanElectric
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(IndigoDeep.copy(alpha = 0.45f))
-            .border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+            .background(IndigoDeep.copy(alpha = if (isPressed) 0.56f else 0.38f))
+            .border(
+                width = if (sprinting) 2.5.dp else 2.dp,
+                color = if (sprinting) AmberGold.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f),
+                shape = CircleShape
+            )
             .pointerInput(Unit) {
-                val maxRadius = (this.size.width * 0.36f)
-                detectDragGestures(
-                    onDragStart = { },
-                    onDragEnd = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
-                    },
-                    onDragCancel = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val next = knobOffset + dragAmount
-                        val len = sqrt(next.x * next.x + next.y * next.y)
-                        knobOffset = if (len > maxRadius) next * (maxRadius / len) else next
-                        onMove(
-                            (knobOffset.x / maxRadius).coerceIn(-1f, 1f),
-                            (knobOffset.y / maxRadius).coerceIn(-1f, 1f)
-                        )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val maxRadius = this.size.width * 0.38f
+
+                    fun update(pos: Offset) {
+                        val delta = pos - center
+                        val len = sqrt(delta.x * delta.x + delta.y * delta.y)
+                        val clamped = if (len > maxRadius && len > 0.001f) delta * (maxRadius / len) else delta
+                        knobOffset = clamped
+                        val normX = (clamped.x / maxRadius).coerceIn(-1f, 1f)
+                        val normY = (clamped.y / maxRadius).coerceIn(-1f, 1f)
+                        val mag = sqrt(normX * normX + normY * normY)
+                        if (mag < 0.07f) {
+                            onMove(0f, 0f)
+                        } else {
+                            onMove(normX, normY)
+                        }
                     }
-                )
+
+                    isPressed = true
+                    down.consume()
+                    update(down.position)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        update(change.position)
+                    }
+                    isPressed = false
+                    knobOffset = Offset.Zero
+                    onMove(0f, 0f)
+                }
             }
             .testTag("virtual_joystick"),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            drawCircle(color = Color.White.copy(alpha = 0.14f), radius = this.size.width * 0.18f, center = center)
+            drawCircle(color = Color.White.copy(alpha = 0.14f), radius = this.size.width * 0.20f, center = center)
             drawCircle(
-                color = knobColor.copy(alpha = 0.85f),
+                color = knobColor.copy(alpha = if (isPressed) 0.92f else 0.78f),
                 radius = this.size.width * 0.22f,
                 center = center + knobOffset
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.72f),
                 radius = this.size.width * 0.08f,
                 center = center + knobOffset
             )
@@ -254,22 +278,88 @@ fun ActionCircleButton(
 }
 
 @Composable
+fun GadgetHudButton(
+    emoji: String,
+    label: String,
+    accentColor: Color,
+    usesLeft: Int,
+    cooldownSec: Int,
+    maxUsesPerRound: Int,
+    active: Boolean,
+    size: Dp = 56.dp,
+    onClick: () -> Unit
+) {
+    val ready = if (maxUsesPerRound > 0) usesLeft > 0 else cooldownSec <= 0
+    Surface(
+        shape = CircleShape,
+        color = when {
+            active -> accentColor
+            ready -> IndigoDeep.copy(alpha = 0.88f)
+            else -> IndigoDeep.copy(alpha = 0.48f)
+        },
+        modifier = Modifier
+            .size(size)
+            .border(
+                width = if (active || ready) 2.5.dp else 1.dp,
+                color = if (active) Color.White else if (ready) accentColor else Color.Gray.copy(alpha = 0.5f),
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .testTag("gadget_button")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = if (!ready && maxUsesPerRound == 0) "$cooldownSec" else emoji,
+                fontSize = if (!ready && maxUsesPerRound == 0) 15.sp else 23.sp,
+                color = if (active) TextDark else TextWhite,
+                fontWeight = FontWeight.ExtraBold
+            )
+            if (maxUsesPerRound > 0 && ready) {
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
+                ) {
+                    Text(
+                        text = "$usesLeft",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextDark,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun MiniRadarMap(
     dots: List<RadarDot>,
+    scannerActive: Boolean = false,
+    sizeDp: Dp = 84.dp,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .size(84.dp)
+            .size(sizeDp)
             .clip(CircleShape)
-            .background(IndigoDeep.copy(alpha = 0.72f))
-            .border(1.5.dp, CyanElectric.copy(alpha = 0.5f), CircleShape)
+            .background(IndigoDeep.copy(alpha = if (scannerActive) 0.86f else 0.72f))
+            .border(
+                width = if (scannerActive) 2.5.dp else 1.5.dp,
+                color = if (scannerActive) CyanElectric else CyanElectric.copy(alpha = 0.5f),
+                shape = CircleShape
+            )
             .testTag("mini_radar")
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
             val r = size.width * 0.44f
-            drawCircle(Color.White.copy(alpha = 0.14f), r * 0.55f, c)
+            drawCircle(
+                if (scannerActive) CyanElectric.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
+                r * 0.55f,
+                c
+            )
             drawLine(Color.White.copy(alpha = 0.15f), Offset(c.x - r, c.y), Offset(c.x + r, c.y))
             drawLine(Color.White.copy(alpha = 0.15f), Offset(c.x, c.y - r), Offset(c.x, c.y + r))
 
@@ -278,11 +368,18 @@ fun MiniRadarMap(
                 val py = c.y + dot.dz * r
                 val col = when {
                     dot.isLocal -> MintBright
+                    dot.isDecoy -> Color(0xFF34D399)
                     dot.isSeeker -> CoralHot
                     dot.isFound -> Color.Gray
                     else -> AmberGold
                 }
-                drawCircle(col, if (dot.isLocal) 5.5.dp.toPx() else 4.dp.toPx(), Offset(px, py))
+                val rad = when {
+                    dot.isLocal -> 5.5.dp.toPx()
+                    dot.isDecoy -> 5.dp.toPx()
+                    scannerActive -> 4.8.dp.toPx()
+                    else -> 4.dp.toPx()
+                }
+                drawCircle(col, rad, Offset(px, py))
             }
         }
     }
