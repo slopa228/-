@@ -117,6 +117,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     var onPhaseChangedToSeeking: (() -> Unit)? = null
 
     private var stamina: Float = 1f
+    private var sprintExhausted: Boolean = false
     private var stepTimer: Float = 0f
     private var turboTrailTimer: Float = 0f
     private var decoySmokeTimer: Float = 0f
@@ -132,6 +133,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
     private val botDetourSign = mutableMapOf<String, Float>()
     private val botPauseTimer = mutableMapOf<String, Float>()
     private val botLastSeenPos = mutableMapOf<String, Triple<Float, Float, Long>>()
+    private val localTaggedUids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var localHidingBanner: String? = null
     private var bannerTimer: Float = 0f
 
@@ -265,6 +267,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         crouchToggled = false
         sprintHeld = false
         stamina = 1f
+        sprintExhausted = false
         particles.clear()
         botTargets.clear()
         botDecisionTimer.clear()
@@ -276,6 +279,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         botDetourSign.clear()
         botPauseTimer.clear()
         botLastSeenPos.clear()
+        localTaggedUids.clear()
         resetGadgetForNewRound()
 
         val list = mutableListOf<PlayerRenderState>()
@@ -375,29 +379,56 @@ class GameEngineState(private val audioEngine: AudioEngine) {
 
     fun applyRemoteSnapshots(remotePlayers: List<RoomPlayer>) {
         val byId = remotePlayers.associateBy { it.userId }
-        for (p in players) {
-            if (p.isLocal || p.isBot) continue
+        val activeSeekOrEnd = phase == "SEEKING" || phase == "FINISHED"
+        for (idx in players.indices) {
+            val p = players[idx]
+            if (p.isBot) continue
             val rp = byId[p.uid] ?: continue
-            p.targetX = rp.posX.toFloat()
-            p.targetY = rp.posY.toFloat()
-            p.targetZ = rp.posZ.toFloat()
-            p.targetYaw = rp.yaw.toFloat()
-            val idx = players.indexOf(p)
-            if (idx >= 0) {
-                players[idx] = p.copy(
-                    role = rp.role,
-                    found = rp.found,
-                    hiddenInSpot = rp.hiddenInSpot,
-                    crouching = rp.crouching,
-                    moving = rp.moving,
-                    running = rp.running,
-                    targetX = rp.posX.toFloat(),
-                    targetY = rp.posY.toFloat(),
-                    targetZ = rp.posZ.toFloat(),
-                    targetYaw = rp.yaw.toFloat(),
-                    x = p.x, y = p.y, z = p.z, yaw = p.yaw, animPhase = p.animPhase
-                )
+
+            if (p.isLocal) {
+                // Critical: accept seeker's `found = true` on our OWN player!
+                if (activeSeekOrEnd && rp.found && !p.found) {
+                    localTaggedUids.add(p.uid)
+                    crouchToggled = false
+                    sprintHeld = false
+                    joyX = 0f
+                    joyY = 0f
+                    players[idx] = p.copy(
+                        found = true,
+                        hiddenInSpot = false,
+                        crouching = false,
+                        moving = false,
+                        running = false
+                    )
+                    audioEngine.playCatch()
+                    spawnBurst(p.x, p.y, p.z, 0xFFFF4D6D.toInt(), 18)
+                    showBanner("Тебя поймал искатель!")
+                }
+                continue
             }
+
+            val mergedFound = if (activeSeekOrEnd) {
+                p.found || rp.found || localTaggedUids.contains(p.uid)
+            } else {
+                false
+            }
+            if (mergedFound && !p.found) {
+                localTaggedUids.add(p.uid)
+            }
+            val mergedRole = if (phase == "HIDING" || phase == "WAITING") rp.role else p.role
+            players[idx] = p.copy(
+                role = mergedRole,
+                found = mergedFound,
+                hiddenInSpot = if (mergedFound) false else rp.hiddenInSpot,
+                crouching = if (mergedFound) false else rp.crouching,
+                moving = if (mergedFound) false else rp.moving,
+                running = if (mergedFound) false else rp.running,
+                targetX = rp.posX.toFloat(),
+                targetY = rp.posY.toFloat(),
+                targetZ = rp.posZ.toFloat(),
+                targetYaw = rp.yaw.toFloat(),
+                x = p.x, y = p.y, z = p.z, yaw = p.yaw, animPhase = p.animPhase
+            )
         }
     }
 
@@ -456,8 +487,8 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             return
         }
 
-        // Smooth camera orbit interpolation for silky mobile feel
-        val camLerp = (dt * 14f).coerceAtMost(1f)
+        // Frame-rate-independent smooth camera orbit interpolation for silky mobile feel
+        val camLerp = (1f - kotlin.math.exp(-16f * dt)).coerceIn(0f, 1f)
         camYaw = lerpAngleDeg(camYaw, targetCamYaw, camLerp)
         camPitch += (targetCamPitch - camPitch) * camLerp
 
@@ -496,14 +527,19 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             val seekerFrozen = (local.role == "SEEKER" && phase == "HIDING")
             val turboActive = nowMs < turboActiveUntilMs
             val moveMag = sqrt(joyX * joyX + joyY * joyY).coerceAtMost(1f)
-            val wantsRun = (sprintHeld || turboActive) && stamina > 0.08f && !crouchToggled && !local.hiddenInSpot && moveMag > 0.25f
+            val canRun = !sprintExhausted || turboActive
+            val wantsRun = (sprintHeld || turboActive) && canRun && !crouchToggled && !local.hiddenInSpot && !local.found && moveMag > 0.25f
 
-            if (wantsRun && !turboActive) stamina = (stamina - dt * 0.26f).coerceAtLeast(0f)
-            else stamina = (stamina + dt * 0.22f).coerceAtMost(1f)
+            if (wantsRun && !turboActive) {
+                stamina = (stamina - dt * 0.24f).coerceAtLeast(0f)
+                if (stamina <= 0.02f) sprintExhausted = true
+            } else {
+                stamina = (stamina + dt * 0.24f).coerceAtMost(1f)
+                if (stamina >= 0.30f) sprintExhausted = false
+            }
 
             val baseSpeed = when {
-                seekerFrozen || local.hiddenInSpot -> 0f
-                local.found -> 6.5f
+                seekerFrozen || local.hiddenInSpot || local.found -> 0f
                 crouchToggled -> 3.0f
                 wantsRun -> 8.2f
                 local.role == "SEEKER" -> 6.9f
@@ -558,7 +594,7 @@ class GameEngineState(private val audioEngine: AudioEngine) {
             // Gravity & Jump
             if (jumpRequested) {
                 jumpRequested = false
-                if (local.onGround && !seekerFrozen && !local.hiddenInSpot) {
+                if (local.onGround && !seekerFrozen && !local.hiddenInSpot && !local.found) {
                     local.vy = 8.4f
                     local.onGround = false
                     crouchToggled = false
@@ -585,13 +621,17 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                 }
             }
 
-            // Update local flags
-            val idx = players.indexOf(local)
+            // Update local flags without clobbering a concurrent remote `found = true` update
+            val idx = players.indexOfFirst { it.isLocal }
             if (idx >= 0) {
+                val latest = players[idx]
+                val isFoundNow = latest.found || local.found || (phase != "HIDING" && phase != "WAITING" && localTaggedUids.contains(local.uid))
                 players[idx] = local.copy(
-                    moving = moving,
-                    running = wantsRun,
-                    crouching = crouchToggled
+                    found = isFoundNow,
+                    hiddenInSpot = if (isFoundNow) false else latest.hiddenInSpot,
+                    moving = if (isFoundNow) false else moving,
+                    running = if (isFoundNow) false else wantsRun,
+                    crouching = if (isFoundNow) false else crouchToggled
                 )
             }
 
@@ -618,9 +658,9 @@ class GameEngineState(private val audioEngine: AudioEngine) {
                     .minByOrNull { distSq(updatedLocal.x, updatedLocal.z, it.x, it.z) }
                 if (taggable != null) {
                     val d = sqrt(distSq(updatedLocal.x, updatedLocal.z, taggable.x, taggable.z))
-                    if (d < 3.0f) {
+                    if (d < 3.6f) {
                         canTagName = taggable.displayName
-                        if (interactRequested || d < 1.35f) {
+                        if (interactRequested || d < 1.85f) {
                             interactRequested = false
                             tagPlayer(taggable.uid)
                         }
@@ -757,7 +797,8 @@ class GameEngineState(private val audioEngine: AudioEngine) {
         if (idx < 0) return
         val target = players[idx]
         if (target.found) return
-        players[idx] = target.copy(found = true, hiddenInSpot = false)
+        localTaggedUids.add(targetUid)
+        players[idx] = target.copy(found = true, hiddenInSpot = false, moving = false, running = false)
         cloakActiveUntilMs = 0L // tagging reveals cloaked seeker
         audioEngine.playCatch()
         spawnBurst(target.x, target.y, target.z, 0xFFFFC107.toInt(), 20)

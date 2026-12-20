@@ -575,6 +575,64 @@ class GameRepository(
         Result.failure(e)
     }
 
+    /**
+     * Syncs live position/animation during gameplay WITHOUT ever writing `found = false`.
+     * Prevents a stale client snapshot from overwriting a seeker's `found = true` tag.
+     */
+    suspend fun syncMyRoomPlayerState(
+        roomCode: String,
+        profile: UserProfile,
+        role: String,
+        found: Boolean,
+        hiddenInSpot: Boolean,
+        crouching: Boolean,
+        moving: Boolean,
+        running: Boolean,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        yaw: Float,
+        includeRole: Boolean
+    ): Result<Unit> = try {
+        val uid = requireUserId()
+        val docRef = db.collection("rooms").document(roomCode).collection("players").document(uid)
+        val updates = mutableMapOf<String, Any>(
+            "displayName" to sanitizeName(profile.displayName),
+            "charId" to profile.selectedCharId.ifBlank { "fox" }.take(32),
+            "shirtColorHex" to if (Regex("^#[0-9A-Fa-f]{6}$").matches(profile.shirtColorHex)) profile.shirtColorHex.uppercase() else "#FF6B35",
+            "accessoryId" to profile.accessoryId.ifBlank { "none" }.take(32),
+            "hiddenInSpot" to (if (found) false else hiddenInSpot),
+            "crouching" to (if (found) false else crouching),
+            "moving" to (if (found) false else moving),
+            "running" to (if (found) false else running),
+            "posX" to posX.toDouble().coerceIn(-190.0, 190.0),
+            "posY" to posY.toDouble().coerceIn(-15.0, 55.0),
+            "posZ" to posZ.toDouble().coerceIn(-190.0, 190.0),
+            "yaw" to (((yaw % 360f) + 360f) % 360f).toDouble(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeRole) {
+            updates["role"] = if (role == "SEEKER") "SEEKER" else "HIDER"
+        }
+        if (found) {
+            updates["found"] = true
+        }
+        try {
+            docRef.update(updates).await()
+        } catch (ex: FirebaseFirestoreException) {
+            if (ex.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                return upsertMyRoomPlayer(roomCode, profile, role, found, hiddenInSpot, crouching, moving, running, posX, posY, posZ, yaw)
+            }
+            throw ex
+        }
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "rooms/$roomCode/players")
+        Result.failure(e)
+    }
+
     suspend fun tagRemotePlayerFound(roomCode: String, targetUid: String): Result<Unit> = try {
         requireUserId()
         db.collection("rooms").document(roomCode).collection("players").document(targetUid).update(

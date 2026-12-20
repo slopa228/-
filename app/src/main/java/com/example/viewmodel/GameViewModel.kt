@@ -109,13 +109,29 @@ class GameViewModel(
             val room = _currentRoom.value
             if (!isBot && room != null) {
                 viewModelScope.launch {
-                    repository.tagRemotePlayerFound(room.roomCode, targetUid)
+                    var tagged = false
+                    for (attempt in 1..3) {
+                        val curRoom = _currentRoom.value
+                        if (curRoom != null && curRoom.status == "HIDING") {
+                            repository.advanceRoomPhase(curRoom.roomCode, "SEEKING", engineState.phaseEndsAtMs)
+                        }
+                        val res = repository.tagRemotePlayerFound(room.roomCode, targetUid)
+                        if (res.isSuccess) {
+                            tagged = true
+                            break
+                        }
+                        delay(420L * attempt)
+                    }
+                    if (!tagged) {
+                        Log.w("GameVM", "Failed to persist tag for $targetUid in ${room.roomCode}")
+                        showToast("Не удалось засчитать поимку, проверь интернет")
+                    }
                 }
             }
         }
         engineState.onPhaseChangedToSeeking = {
             val room = _currentRoom.value
-            if (room != null && room.hostId == currentUserId && room.status == "HIDING") {
+            if (room != null && room.status == "HIDING") {
                 viewModelScope.launch {
                     repository.advanceRoomPhase(room.roomCode, "SEEKING", engineState.phaseEndsAtMs)
                 }
@@ -713,7 +729,7 @@ class GameViewModel(
                 val lp = engineState.localPlayer()
                 val p = _profile.value
                 if (lp != null && p != null) {
-                    repository.upsertMyRoomPlayer(
+                    repository.syncMyRoomPlayerState(
                         roomCode = roomCode,
                         profile = p,
                         role = lp.role,
@@ -725,7 +741,8 @@ class GameViewModel(
                         posX = lp.x,
                         posY = lp.y,
                         posZ = lp.z,
-                        yaw = lp.yaw
+                        yaw = lp.yaw,
+                        includeRole = engineState.phase == "HIDING"
                     )
                 }
                 delay(240L) // ~4.2 Hz smooth cloud sync without hitting write limits

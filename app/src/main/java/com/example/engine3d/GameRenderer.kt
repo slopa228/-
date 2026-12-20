@@ -8,6 +8,7 @@ import com.example.model.PlayerRenderState
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer {
@@ -40,6 +41,12 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
 
     private var menuTime = 0f
     private var lastFrameNs = System.nanoTime()
+    private var smoothDt = 1f / 60f
+    private var camInitialized = false
+    private var smoothTargetX = 0f
+    private var smoothTargetY = 1.48f
+    private var smoothTargetZ = 0f
+    private var smoothCamDist = 7.3f
 
     private val vertexShader = """
         uniform mat4 uMvp;
@@ -127,8 +134,11 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
 
     override fun onDrawFrame(gl: GL10?) {
         val nowNs = System.nanoTime()
-        val dt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        val rawDt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.002f, 0.045f)
         lastFrameNs = nowNs
+        // Lightly damp single-frame timing spikes so motion and camera follow stay silky smooth
+        smoothDt += (rawDt - smoothDt) * 0.35f
+        val dt = smoothDt
         menuTime += dt
 
         state.step(dt)
@@ -157,9 +167,13 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
         GLES20.glUniform3f(uTint, 1f, 1f, 1f)
         GLES20.glUniform1f(uAlpha, 1f)
 
+        // Snapshot local player once per frame so camera and character stay 100% locked together
+        val frameLocalPlayer = state.localPlayer()
+
         // Setup camera based on active mode
         when (state.renderMode) {
             RenderMode.MENU -> {
+                camInitialized = false
                 val angle = menuTime * 0.22f
                 val r = map.menuOrbitRadius
                 val eyeX = map.menuTargetX + sin(angle) * r
@@ -167,26 +181,47 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
                 Matrix.setLookAtM(viewMatrix, 0, eyeX, 9.5f, eyeZ, map.menuTargetX, map.menuTargetY, map.menuTargetZ, 0f, 1f, 0f)
             }
             RenderMode.CHARACTER_PREVIEW -> {
+                camInitialized = false
                 Matrix.setLookAtM(viewMatrix, 0, 0f, 2.0f, 4.9f, 0f, 1.05f, 0f, 0f, 1f, 0f)
             }
             RenderMode.GAMEPLAY -> {
-                val lp = state.localPlayer()
-                val tx = lp?.x ?: 0f
-                val ty = (lp?.y ?: 0f) + if (lp?.crouching == true) 1.0f else 1.48f
-                val tz = lp?.z ?: 0f
+                val lp = frameLocalPlayer
+                val rawTx = lp?.x ?: 0f
+                val rawTy = (lp?.y ?: 0f) + if (lp?.crouching == true) 1.05f else 1.48f
+                val rawTz = lp?.z ?: 0f
+                val desiredDist = if (lp?.running == true) 8.0f else 7.3f
+
+                if (!camInitialized ||
+                    kotlin.math.abs(rawTx - smoothTargetX) > 6f ||
+                    kotlin.math.abs(rawTz - smoothTargetZ) > 6f
+                ) {
+                    smoothTargetX = rawTx
+                    smoothTargetY = rawTy
+                    smoothTargetZ = rawTz
+                    smoothCamDist = desiredDist
+                    camInitialized = true
+                } else {
+                    val followXZ = (1f - exp(-15f * dt)).coerceIn(0f, 1f)
+                    val followY = (1f - exp(-10f * dt)).coerceIn(0f, 1f)
+                    val followDist = (1f - exp(-6f * dt)).coerceIn(0f, 1f)
+                    smoothTargetX += (rawTx - smoothTargetX) * followXZ
+                    smoothTargetY += (rawTy - smoothTargetY) * followY
+                    smoothTargetZ += (rawTz - smoothTargetZ) * followXZ
+                    smoothCamDist += (desiredDist - smoothCamDist) * followDist
+                }
+
                 val yawRad = Math.toRadians(state.camYaw.toDouble()).toFloat()
                 val pitchRad = Math.toRadians(state.camPitch.toDouble()).toFloat()
-                val desiredDist = if (lp?.running == true) 8.1f else 7.3f
-                val offX = sin(yawRad) * cos(pitchRad) * desiredDist
-                val offY = sin(pitchRad) * desiredDist
-                val offZ = cos(yawRad) * cos(pitchRad) * desiredDist
+                val offX = sin(yawRad) * cos(pitchRad) * smoothCamDist
+                val offY = sin(pitchRad) * smoothCamDist
+                val offZ = cos(yawRad) * cos(pitchRad) * smoothCamDist
                 // Camera wall-avoidance clamp inside map bounds
                 val hw = map.halfWidth - 1.2f
                 val hd = map.halfDepth - 1.2f
-                val eyeX = (tx + offX).coerceIn(-hw, hw)
-                val eyeZ = (tz + offZ).coerceIn(-hd, hd)
-                val eyeY = (ty + offY).coerceAtLeast(1.1f)
-                Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, tx, ty, tz, 0f, 1f, 0f)
+                val eyeX = (smoothTargetX + offX).coerceIn(-hw, hw)
+                val eyeZ = (smoothTargetZ + offZ).coerceIn(-hd, hd)
+                val eyeY = (smoothTargetY + offY).coerceAtLeast(1.1f)
+                Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, smoothTargetX, smoothTargetY, smoothTargetZ, 0f, 1f, 0f)
             }
         }
 
@@ -248,7 +283,7 @@ class GameRenderer(private val state: GameEngineState) : GLSurfaceView.Renderer 
             val scannerActive = nowMs < state.scannerActiveUntilMs
             val localCloaked = nowMs < state.cloakActiveUntilMs
             val turboActive = nowMs < state.turboActiveUntilMs
-            val local = state.localPlayer()
+            val local = frameLocalPlayer
 
             for (p in state.players) {
                 val alphaOverride = when {

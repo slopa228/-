@@ -122,7 +122,9 @@ fun GameplayScreen(
                                 val delta = change.position - lastPos
                                 lastPos = change.position
                                 change.consume()
-                                onCameraDrag(delta.x, delta.y)
+                                if (kotlin.math.abs(delta.x) > 0.4f || kotlin.math.abs(delta.y) > 0.4f) {
+                                    onCameraDrag(delta.x, delta.y)
+                                }
                             }
                         }
                     }
@@ -264,6 +266,21 @@ fun GameplayScreen(
                         color = TextDark,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    )
+                }
+            }
+            if (hud.localFound && !isSeeker && hud.phase == "SEEKING") {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = CoralHot,
+                    modifier = Modifier.border(1.5.dp, Color.White, RoundedCornerShape(50))
+                ) {
+                    Text(
+                        text = "👻 ТЕБЯ ПОЙМАЛИ! Жди конца раунда",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextWhite,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
             }
