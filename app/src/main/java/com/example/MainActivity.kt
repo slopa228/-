@@ -194,7 +194,11 @@ private fun AuthenticatedGameApp(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val dbId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(dbId)
+                val db = if (dbId.isBlank() || dbId == "(default)") {
+                    FirebaseFirestore.getInstance()
+                } else {
+                    FirebaseFirestore.getInstance(dbId)
+                }
                 GameViewModel(
                     repository = GameRepository(db),
                     settingsStore = SettingsStore(app),
