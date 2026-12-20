@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -86,49 +87,47 @@ fun ShopScreen(
     val ownedChars = profile?.unlockedChars ?: GameCatalog.starterCharIds
     val ownedAcc = profile?.unlockedAccessories ?: listOf("none")
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            ScreenTopBar(title = "Магазин", coins = coins, onBack = onBack)
-        }
+        val isLandscape = maxWidth > maxHeight
+        val topBarH = if (isLandscape) 54.dp else 64.dp
 
-        // Swipeable 3D character preview window!
-        Box(
-            modifier = Modifier
-                .weight(0.30f)
-                .fillMaxWidth()
-                .pointerInput(Unit) {
+        val previewPane: @Composable (Modifier) -> Unit = { mod ->
+            Box(
+                modifier = mod.pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
                         onDragRotate(dragAmount.x, dragAmount.y)
                     }
                 },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Surface(
-                color = IndigoDeep.copy(alpha = 0.62f),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.padding(bottom = 8.dp)
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Text(
-                    text = "Потяните, чтобы повернуть героя 360°",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CyanElectric,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
+                Surface(
+                    color = IndigoDeep.copy(alpha = 0.68f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                ) {
+                    Text(
+                        text = if (isLandscape) "Потяните: 360°" else "Потяните, чтобы повернуть героя 360°",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyanElectric,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
 
-        Surface(
-            modifier = Modifier.weight(0.70f).fillMaxWidth(),
-            color = IndigoDeep.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+        val catalogPane: @Composable (Modifier, RoundedCornerShape) -> Unit = { mod, shape ->
+            Surface(
+                modifier = mod,
+                color = IndigoDeep.copy(alpha = 0.92f),
+                shape = shape
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                 TabRow(
                     selectedTabIndex = tab,
                     containerColor = Color.Transparent,
@@ -252,6 +251,28 @@ fun ShopScreen(
                         }
                     }
                 }
+            }
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().height(topBarH)) {
+                ScreenTopBar(title = "Магазин", coins = coins, onBack = onBack)
+            }
+            if (isLandscape) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    previewPane(Modifier.weight(0.33f).fillMaxSize())
+                    catalogPane(
+                        Modifier.weight(0.67f).fillMaxSize(),
+                        RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)
+                    )
+                }
+            } else {
+                previewPane(Modifier.weight(0.30f).fillMaxWidth())
+                catalogPane(
+                    Modifier.weight(0.70f).fillMaxWidth(),
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                )
             }
         }
     }

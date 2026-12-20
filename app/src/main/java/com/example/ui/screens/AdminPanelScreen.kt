@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -105,7 +107,7 @@ fun AdminPanelScreen(
         else users.filter { it.displayName.lowercase().contains(q) || it.userId.lowercase().contains(q) }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -116,12 +118,21 @@ fun AdminPanelScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar
+        val isLandscape = maxWidth > maxHeight
+        val contentMaxModifier = if (isLandscape) {
+            Modifier.fillMaxWidth().widthIn(max = 780.dp)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Top bar (metrics merged inline in landscape to maximize list height)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = contentMaxModifier
+                    .padding(horizontal = 12.dp, vertical = if (isLandscape) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -135,14 +146,41 @@ fun AdminPanelScreen(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = TextWhite)
                         }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = AmberGold, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(if (isLandscape) 8.dp else 12.dp))
+                    Icon(
+                        Icons.Default.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = AmberGold,
+                        modifier = Modifier.size(if (isLandscape) 24.dp else 28.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text("Админ-панель", style = MaterialTheme.typography.titleLarge, color = AmberGold, fontWeight = FontWeight.ExtraBold)
-                        Text("Управление игроками и комнатами", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text(
+                            "Админ-панель",
+                            style = if (isLandscape) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                            color = AmberGold,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (!isLandscape) {
+                            Text("Управление игроками и комнатами", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
                     }
                 }
+
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AdminStatCard("Игроков", "${users.size}", CyanElectric, Modifier.weight(1f), compact = true)
+                        AdminStatCard("Монет", formatAdminLong(totalCoins), AmberGold, Modifier.weight(1.3f), compact = true)
+                        AdminStatCard("Побед", "$totalWins", MintBright, Modifier.weight(1f), compact = true)
+                        AdminStatCard("Комнат", "${rooms.size}", CoralHot, Modifier.weight(1f), compact = true)
+                    }
+                }
+
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = IndigoCard,
@@ -158,17 +196,19 @@ fun AdminPanelScreen(
                 }
             }
 
-            // Summary metrics row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AdminStatCard("Игроков", "${users.size}", CyanElectric, Modifier.weight(1f))
-                AdminStatCard("Монет", formatAdminLong(totalCoins), AmberGold, Modifier.weight(1.3f))
-                AdminStatCard("Побед", "$totalWins", MintBright, Modifier.weight(1f))
-                AdminStatCard("Комнат", "${rooms.size}", CoralHot, Modifier.weight(1f))
+            if (!isLandscape) {
+                // Summary metrics row (portrait)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AdminStatCard("Игроков", "${users.size}", CyanElectric, Modifier.weight(1f))
+                    AdminStatCard("Монет", formatAdminLong(totalCoins), AmberGold, Modifier.weight(1.3f))
+                    AdminStatCard("Побед", "$totalWins", MintBright, Modifier.weight(1f))
+                    AdminStatCard("Комнат", "${rooms.size}", CoralHot, Modifier.weight(1f))
+                }
             }
 
             // Error banner (e.g. if Firestore Console rules haven't been published yet)
@@ -176,26 +216,28 @@ fun AdminPanelScreen(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF450A0A),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = contentMaxModifier
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
                         .border(1.dp, CoralHot, RoundedCornerShape(14.dp))
                 ) {
                     Text(
                         text = "$errorMessage\nПроверьте, что обновлённые правила Firestore опубликованы в консоли Firebase (Priatki).",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFFECACA),
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(10.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            if (!isLandscape) {
+                Spacer(Modifier.height(4.dp))
+            }
 
             TabRow(
                 selectedTabIndex = tab,
                 containerColor = IndigoDeep.copy(alpha = 0.7f),
-                contentColor = AmberGold
+                contentColor = AmberGold,
+                modifier = contentMaxModifier
             ) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Игроки (${users.size})") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Комнаты (${rooms.size})") })
@@ -215,16 +257,15 @@ fun AdminPanelScreen(
                         focusedTextColor = TextWhite,
                         unfocusedTextColor = TextWhite
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = contentMaxModifier
+                        .padding(horizontal = 12.dp, vertical = if (isLandscape) 6.dp else 8.dp)
                         .testTag("admin_search_input")
                 )
 
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp),
+                    modifier = contentMaxModifier.weight(1f)
                 ) {
                     if (filteredUsers.isEmpty() && !isLoading) {
                         item {
@@ -250,8 +291,8 @@ fun AdminPanelScreen(
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp),
+                    modifier = contentMaxModifier.weight(1f)
                 ) {
                     if (rooms.isEmpty() && !isLoading) {
                         item {
@@ -299,14 +340,30 @@ fun AdminPanelScreen(
 }
 
 @Composable
-private fun AdminStatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun AdminStatCard(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (compact) 11.dp else 14.dp),
         color = IndigoCard,
-        modifier = modifier.border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+        modifier = modifier.border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(if (compact) 11.dp else 14.dp))
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            modifier = Modifier.padding(vertical = if (compact) 4.dp else 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                value,
+                style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                color = color,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
     }

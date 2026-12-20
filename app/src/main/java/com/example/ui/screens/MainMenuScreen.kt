@@ -93,6 +93,7 @@ fun MainMenuScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         val isLandscape = maxWidth > maxHeight
+        val isShort = maxHeight < 460.dp
 
         // Top bar: Player chip + Daily + Leaderboard + Coins
         Row(
@@ -111,10 +112,10 @@ fun MainMenuScreen(
                     .testTag("profile_chip")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isShort) 5.dp else 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(ch.emoji, fontSize = 22.sp)
+                    Text(ch.emoji, fontSize = if (isShort) 20.sp else 22.sp)
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
@@ -178,23 +179,31 @@ fun MainMenuScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = if (isShort) 2.dp else 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 16.dp, bottom = if (isShort) 4.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = "ПРЯТКИ 3D",
-                        style = MaterialTheme.typography.displayLarge,
-                        color = TextWhite
+                        style = if (isShort) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
+                        color = TextWhite,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = IndigoDeep.copy(alpha = 0.7f),
-                        modifier = Modifier.clickable { onNavigate(AppRoute.MAP_SELECT) }
+                        shape = RoundedCornerShape(50),
+                        color = IndigoDeep.copy(alpha = 0.76f),
+                        modifier = Modifier
+                            .border(1.dp, CyanElectric.copy(alpha = 0.55f), RoundedCornerShape(50))
+                            .clickable { onNavigate(AppRoute.MAP_SELECT) }
                     ) {
                         Text(
-                            text = "${selectedMap.emoji} Карта: ${selectedMap.titleRu}",
+                            text = "${selectedMap.emoji} ${selectedMap.titleRu} • ${selectedMap.hidingSpotsCount} укрытий",
                             style = MaterialTheme.typography.labelLarge,
                             color = CyanElectric,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -203,9 +212,10 @@ fun MainMenuScreen(
                 }
                 MenuButtonsCluster(
                     isBusy = isBusy,
+                    compact = true,
                     onQuickPlay = onQuickPlay,
                     onNavigate = onNavigate,
-                    modifier = Modifier.widthIn(max = 460.dp)
+                    modifier = Modifier.widthIn(min = 320.dp, max = 410.dp)
                 )
             }
         } else {
@@ -239,6 +249,7 @@ fun MainMenuScreen(
                 Spacer(Modifier.height(20.dp))
                 MenuButtonsCluster(
                     isBusy = isBusy,
+                    compact = false,
                     onQuickPlay = onQuickPlay,
                     onNavigate = onNavigate,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp)
@@ -251,19 +262,22 @@ fun MainMenuScreen(
 @Composable
 private fun MenuButtonsCluster(
     isBusy: Boolean,
+    compact: Boolean,
     onQuickPlay: () -> Unit,
     onNavigate: (AppRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val gap = if (compact) 7.dp else 10.dp
+    val btnHeight = if (compact) 48.dp else 54.dp
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(gap)
     ) {
         if (isBusy) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = IndigoCard.copy(alpha = 0.9f),
-                modifier = Modifier.fillMaxWidth().height(56.dp)
+                modifier = Modifier.fillMaxWidth().height(btnHeight)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = CyanElectric, modifier = Modifier.size(28.dp))
@@ -276,7 +290,7 @@ private fun MenuButtonsCluster(
                 colorTop = MintBright,
                 colorBottom = MintDark,
                 contentColor = TextDark,
-                modifier = Modifier.fillMaxWidth().height(58.dp),
+                modifier = Modifier.fillMaxWidth().height(if (compact) 48.dp else 58.dp),
                 testTag = "play_button",
                 onClick = onQuickPlay
             )
@@ -288,14 +302,14 @@ private fun MenuButtonsCluster(
             colorTop = CyanElectric,
             colorBottom = SkyBlue,
             contentColor = TextDark,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(btnHeight),
             testTag = "friends_button",
             onClick = { onNavigate(AppRoute.FRIENDS_LOBBY) }
         )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             CartoonButton(
                 text = "Карты",
@@ -303,7 +317,7 @@ private fun MenuButtonsCluster(
                 colorTop = AmberGold,
                 colorBottom = AmberWarm,
                 contentColor = TextDark,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(btnHeight),
                 testTag = "maps_button",
                 onClick = { onNavigate(AppRoute.MAP_SELECT) }
             )
@@ -313,7 +327,7 @@ private fun MenuButtonsCluster(
                 colorTop = CoralHot,
                 colorBottom = CoralDark,
                 contentColor = TextWhite,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(btnHeight),
                 testTag = "shop_button",
                 onClick = { onNavigate(AppRoute.SHOP) }
             )
@@ -321,7 +335,7 @@ private fun MenuButtonsCluster(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             CartoonButton(
                 text = "Персонаж",
@@ -329,7 +343,7 @@ private fun MenuButtonsCluster(
                 colorTop = PurplePop,
                 colorBottom = Color(0xFF6D28D9),
                 contentColor = TextWhite,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(btnHeight),
                 testTag = "character_button",
                 onClick = { onNavigate(AppRoute.CHARACTER) }
             )
@@ -339,7 +353,7 @@ private fun MenuButtonsCluster(
                 colorTop = Color(0xFF475569),
                 colorBottom = Color(0xFF1E293B),
                 contentColor = TextWhite,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(btnHeight),
                 testTag = "settings_button",
                 onClick = { onNavigate(AppRoute.SETTINGS) }
             )

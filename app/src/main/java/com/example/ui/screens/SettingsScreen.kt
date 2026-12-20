@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -79,152 +80,195 @@ fun SettingsScreen(
     BackHandler { onBack() }
     var nameInput by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "Игрок") }
 
-    Column(
+    val profileCard: @Composable () -> Unit = {
+        SettingsCard(title = "Профиль и статистика") {
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it.take(24) },
+                label = { Text("Никнейм", color = TextMuted) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CyanElectric,
+                    unfocusedBorderColor = GlassBorder,
+                    focusedTextColor = TextWhite,
+                    unfocusedTextColor = TextWhite
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("nickname_input")
+            )
+            Spacer(Modifier.height(8.dp))
+            CartoonButton(
+                text = "Сохранить имя",
+                icon = Icons.Default.Save,
+                colorTop = MintBright,
+                colorBottom = MintDark,
+                contentColor = TextDark,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "save_nickname_btn",
+                onClick = { onSaveNickname(nameInput) }
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                StatMini("Побед", "${profile?.wins ?: 0}", MintBright)
+                StatMini("Поражений", "${profile?.losses ?: 0}", CoralHot)
+                StatMini("Найдено", "${profile?.foundTotal ?: 0}", AmberGold)
+            }
+        }
+    }
+
+    val qualityCard: @Composable () -> Unit = {
+        SettingsCard(title = "Качество графики") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GraphicsQuality.entries.forEach { q ->
+                    val active = settings.graphicsQuality == q
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (active) CyanElectric else IndigoDeep,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, if (active) Color.White else GlassBorder, RoundedCornerShape(14.dp))
+                            .clickable { onChangeQuality(q) }
+                            .testTag("quality_${q.name.lowercase()}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(q.titleRu, style = MaterialTheme.typography.labelLarge, color = if (active) TextDark else TextWhite)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(settings.graphicsQuality.descRu, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+        }
+    }
+
+    val sensitivityCard: @Composable () -> Unit = {
+        SettingsCard(title = "Чувствительность камеры: ${(settings.cameraSensitivity * 100).roundToInt()}%") {
+            Slider(
+                value = settings.cameraSensitivity,
+                onValueChange = onChangeSensitivity,
+                valueRange = 0.4f..2.2f,
+                colors = SliderDefaults.colors(
+                    thumbColor = CyanElectric,
+                    activeTrackColor = CyanElectric,
+                    inactiveTrackColor = IndigoDeep
+                ),
+                modifier = Modifier.testTag("sensitivity_slider")
+            )
+        }
+    }
+
+    val audioCard: @Composable () -> Unit = {
+        SettingsCard(title = "Звук и музыка") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AmberGold)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Звуковые эффекты", style = MaterialTheme.typography.bodyLarge, color = TextWhite)
+                }
+                Switch(
+                    checked = settings.sfxEnabled,
+                    onCheckedChange = onToggleSfx,
+                    colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright),
+                    modifier = Modifier.testTag("sfx_switch")
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = CyanElectric)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Фоновая музыка", style = MaterialTheme.typography.bodyLarge, color = TextWhite)
+                }
+                Switch(
+                    checked = settings.musicEnabled,
+                    onCheckedChange = onToggleMusic,
+                    colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright),
+                    modifier = Modifier.testTag("music_switch")
+                )
+            }
+        }
+    }
+
+    val signOutBtn: @Composable () -> Unit = {
+        CartoonButton(
+            text = "Выйти из аккаунта",
+            icon = Icons.Default.Logout,
+            colorTop = CoralHot,
+            colorBottom = CoralDark,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "sign_out_btn",
+            onClick = onSignOut
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xAA141236), Color(0xE0141236))))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            ScreenTopBar(title = "Настройки", onBack = onBack)
-        }
+        val isLandscape = maxWidth > maxHeight
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Nickname Card
-            SettingsCard(title = "Профиль и статистика") {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it.take(24) },
-                    label = { Text("Никнейм", color = TextMuted) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyanElectric,
-                        unfocusedBorderColor = GlassBorder,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("nickname_input")
-                )
-                Spacer(Modifier.height(8.dp))
-                CartoonButton(
-                    text = "Сохранить имя",
-                    icon = Icons.Default.Save,
-                    colorTop = MintBright,
-                    colorBottom = MintDark,
-                    contentColor = TextDark,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "save_nickname_btn",
-                    onClick = { onSaveNickname(nameInput) }
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    StatMini("Побед", "${profile?.wins ?: 0}", MintBright)
-                    StatMini("Поражений", "${profile?.losses ?: 0}", CoralHot)
-                    StatMini("Найдено", "${profile?.foundTotal ?: 0}", AmberGold)
-                }
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().height(if (isLandscape) 54.dp else 64.dp)) {
+                ScreenTopBar(title = "Настройки", onBack = onBack)
             }
 
-            // Graphics quality
-            SettingsCard(title = "Качество графики") {
+            if (isLandscape) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    GraphicsQuality.entries.forEach { q ->
-                        val active = settings.graphicsQuality == q
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (active) CyanElectric else IndigoDeep,
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, if (active) Color.White else GlassBorder, RoundedCornerShape(14.dp))
-                                .clickable { onChangeQuality(q) }
-                                .testTag("quality_${q.name.lowercase()}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(q.titleRu, style = MaterialTheme.typography.labelLarge, color = if (active) TextDark else TextWhite)
-                            }
-                        }
+                    Column(
+                        modifier = Modifier.weight(0.46f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        profileCard()
+                        signOutBtn()
+                    }
+                    Column(
+                        modifier = Modifier.weight(0.54f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        qualityCard()
+                        sensitivityCard()
+                        audioCard()
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(settings.graphicsQuality.descRu, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-            }
-
-            // Camera Sensitivity
-            SettingsCard(title = "Чувствительность камеры: ${(settings.cameraSensitivity * 100).roundToInt()}%") {
-                Slider(
-                    value = settings.cameraSensitivity,
-                    onValueChange = onChangeSensitivity,
-                    valueRange = 0.4f..2.2f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = CyanElectric,
-                        activeTrackColor = CyanElectric,
-                        inactiveTrackColor = IndigoDeep
-                    ),
-                    modifier = Modifier.testTag("sensitivity_slider")
-                )
-            }
-
-            // Audio
-            SettingsCard(title = "Звук и музыка") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AmberGold)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Звуковые эффекты", style = MaterialTheme.typography.bodyLarge, color = TextWhite)
-                    }
-                    Switch(
-                        checked = settings.sfxEnabled,
-                        onCheckedChange = onToggleSfx,
-                        colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright),
-                        modifier = Modifier.testTag("sfx_switch")
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = CyanElectric)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Фоновая музыка", style = MaterialTheme.typography.bodyLarge, color = TextWhite)
-                    }
-                    Switch(
-                        checked = settings.musicEnabled,
-                        onCheckedChange = onToggleMusic,
-                        colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright),
-                        modifier = Modifier.testTag("music_switch")
-                    )
+                    profileCard()
+                    qualityCard()
+                    sensitivityCard()
+                    audioCard()
+                    signOutBtn()
+                    Spacer(Modifier.height(10.dp))
                 }
             }
-
-            CartoonButton(
-                text = "Выйти из аккаунта",
-                icon = Icons.Default.Logout,
-                colorTop = CoralHot,
-                colorBottom = CoralDark,
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "sign_out_btn",
-                onClick = onSignOut
-            )
-            Spacer(Modifier.height(10.dp))
         }
     }
 }

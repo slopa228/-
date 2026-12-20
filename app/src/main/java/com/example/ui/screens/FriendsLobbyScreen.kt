@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
@@ -99,33 +102,31 @@ fun FriendsLobbyScreen(
     var codeInput by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xAA141236), Color(0xD8141236))))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            ScreenTopBar(
-                title = if (room == null) "Играть с друзьями" else "Лобби ${room.roomCode}",
-                onBack = { if (room != null) onLeaveRoom() else onBack() }
-            )
-        }
+        val isLandscape = maxWidth > maxHeight
+        val topBarH = if (isLandscape) 54.dp else 64.dp
 
-        if (room == null) {
-            // Create or Join Room Card
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = IndigoCard.copy(alpha = 0.92f),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
-                ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().height(topBarH)) {
+                ScreenTopBar(
+                    title = if (room == null) "Играть с друзьями" else "Лобби ${room.roomCode}",
+                    onBack = { if (room != null) onLeaveRoom() else onBack() }
+                )
+            }
+
+            if (room == null) {
+                val joinCard: @Composable (Modifier) -> Unit = { mod ->
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = IndigoCard.copy(alpha = 0.92f),
+                        modifier = mod.border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
+                    ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Присоединиться по коду", style = MaterialTheme.typography.titleLarge, color = TextWhite)
                         OutlinedTextField(
@@ -152,13 +153,15 @@ fun FriendsLobbyScreen(
                             onClick = { onJoinRoom(codeInput) }
                         )
                     }
+                    }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = IndigoCard.copy(alpha = 0.92f),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
-                ) {
+                val createCard: @Composable (Modifier) -> Unit = { mod ->
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = IndigoCard.copy(alpha = 0.92f),
+                        modifier = mod.border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
+                    ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Создать новую комнату", style = MaterialTheme.typography.titleLarge, color = TextWhite)
                         Row(
@@ -205,28 +208,58 @@ fun FriendsLobbyScreen(
                             onClick = { onCreateRoom(true) }
                         )
                     }
-                }
-
-                if (isBusy) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = CyanElectric)
                     }
                 }
-            }
-        } else {
-            val isHost = room.hostId == currentUserId
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Room Code Banner
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = IndigoCard.copy(alpha = 0.94f),
-                    modifier = Modifier.fillMaxWidth().border(1.5.dp, CyanElectric.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
-                ) {
+
+                if (isLandscape) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            joinCard(Modifier.weight(0.45f))
+                            createCard(Modifier.weight(0.55f))
+                        }
+                        if (isBusy) {
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = CyanElectric)
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        joinCard(Modifier.fillMaxWidth())
+                        createCard(Modifier.fillMaxWidth())
+                        if (isBusy) {
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = CyanElectric)
+                            }
+                        }
+                    }
+                }
+            } else {
+                val isHost = room.hostId == currentUserId
+                val codeBanner: @Composable () -> Unit = {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = IndigoCard.copy(alpha = 0.94f),
+                        modifier = Modifier.fillMaxWidth().border(1.5.dp, CyanElectric.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                    ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -243,140 +276,194 @@ fun FriendsLobbyScreen(
                             Icon(Icons.Default.ContentCopy, contentDescription = "Скопировать код", tint = AmberGold)
                         }
                     }
+                    }
                 }
 
-                // Host map selector
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(MapId.entries) { m ->
-                        val active = room.mapEnum() == m
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (active) m.badgeColor else IndigoDeep.copy(alpha = 0.85f),
-                            modifier = Modifier
-                                .border(1.dp, if (active) Color.White else GlassBorder, RoundedCornerShape(14.dp))
-                                .clickable(enabled = isHost) { onSelectMap(m) }
+                val mapSelector: @Composable () -> Unit = {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(MapId.entries) { m ->
+                            val active = room.mapEnum() == m
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (active) m.badgeColor else IndigoDeep.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .border(1.dp, if (active) Color.White else GlassBorder, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = isHost) { onSelectMap(m) }
+                            ) {
+                                Text(
+                                    text = "${m.emoji} ${m.titleRu}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) TextDark else TextWhite,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val botSwitch: @Composable () -> Unit = {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = IndigoDeep.copy(alpha = 0.8f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${m.emoji} ${m.titleRu}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) TextDark else TextWhite,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.SmartToy, contentDescription = null, tint = AmberGold, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Боты до $targetPlayers игроков", style = MaterialTheme.typography.bodyMedium, color = TextWhite)
+                            }
+                            Switch(
+                                checked = fillWithBots,
+                                onCheckedChange = onToggleBots,
+                                colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright)
                             )
                         }
                     }
                 }
 
-                // Bot fill switch
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = IndigoDeep.copy(alpha = 0.8f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.SmartToy, contentDescription = null, tint = AmberGold, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Добавить ботов до $targetPlayers игроков", style = MaterialTheme.typography.bodyMedium, color = TextWhite)
-                        }
-                        Switch(
-                            checked = fillWithBots,
-                            onCheckedChange = onToggleBots,
-                            colors = SwitchDefaults.colors(checkedThumbColor = TextDark, checkedTrackColor = MintBright)
-                        )
-                    }
+                val playersHeader: @Composable () -> Unit = {
+                    Text("Игроки в лобби (${players.size.coerceAtLeast(room.memberUids.size)}/${room.maxPlayers})", style = MaterialTheme.typography.titleMedium, color = TextMuted)
                 }
 
-                // Players list
-                Text("Игроки в лобби (${players.size.coerceAtLeast(room.memberUids.size)}/${room.maxPlayers})", style = MaterialTheme.typography.titleMedium, color = TextMuted)
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(players) { p ->
-                        val ch = GameCatalog.characterById(p.charId)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IndigoCard.copy(alpha = 0.9f),
-                            modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(ch.emoji, fontSize = 26.sp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column {
-                                        Text(p.displayName, style = MaterialTheme.typography.titleMedium, color = TextWhite)
-                                        Text(
-                                            if (p.userId == room.hostId) "Создатель комнаты" else "Готов к игре",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (p.userId == room.hostId) AmberGold else MintBright
-                                        )
-                                    }
-                                }
-                                Text(if (p.userId == currentUserId) "ВЫ" else "ОНЛАЙН", style = MaterialTheme.typography.labelSmall, color = CyanElectric, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    if (fillWithBots) {
-                        val botCount = (targetPlayers - players.size.coerceAtLeast(1)).coerceAtLeast(0)
-                        items(botCount) { idx ->
+                val playersList: @Composable (Modifier) -> Unit = { mod ->
+                    LazyColumn(
+                        modifier = mod,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(players) { p ->
+                            val ch = GameCatalog.characterById(p.charId)
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = IndigoDeep.copy(alpha = 0.6f),
-                                modifier = Modifier.fillMaxWidth()
+                                color = IndigoCard.copy(alpha = 0.9f),
+                                modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
                             ) {
-                                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.SmartToy, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Бот #${idx + 1} (заменится игроком)", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(ch.emoji, fontSize = 26.sp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(p.displayName, style = MaterialTheme.typography.titleMedium, color = TextWhite)
+                                            Text(
+                                                if (p.userId == room.hostId) "Создатель комнаты" else "Готов к игре",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (p.userId == room.hostId) AmberGold else MintBright
+                                            )
+                                        }
+                                    }
+                                    Text(if (p.userId == currentUserId) "ВЫ" else "ОНЛАЙН", style = MaterialTheme.typography.labelSmall, color = CyanElectric, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        if (fillWithBots) {
+                            val botCount = (targetPlayers - players.size.coerceAtLeast(1)).coerceAtLeast(0)
+                            items(botCount) { idx ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = IndigoDeep.copy(alpha = 0.6f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.SmartToy, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Бот #${idx + 1} (заменится игроком)", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Actions
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CartoonButton(
-                        text = "Выйти",
-                        icon = Icons.Default.ExitToApp,
-                        colorTop = CoralHot,
-                        colorBottom = CoralDark,
-                        modifier = Modifier.weight(0.38f),
-                        testTag = "leave_lobby_btn",
-                        onClick = onLeaveRoom
-                    )
-                    if (isHost) {
+                val lobbyActions: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         CartoonButton(
-                            text = "НАЧАТЬ РАУНД",
-                            icon = Icons.Default.PlayArrow,
-                            colorTop = MintBright,
-                            colorBottom = MintDark,
-                            contentColor = TextDark,
-                            modifier = Modifier.weight(0.62f),
-                            testTag = "start_match_btn",
-                            onClick = onStartMatch
+                            text = "Выйти",
+                            icon = Icons.Default.ExitToApp,
+                            colorTop = CoralHot,
+                            colorBottom = CoralDark,
+                            modifier = Modifier.weight(0.38f),
+                            testTag = "leave_lobby_btn",
+                            onClick = onLeaveRoom
                         )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = IndigoCard.copy(alpha = 0.9f),
-                            modifier = Modifier.weight(0.62f).height(52.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("Ждём старта от хоста...", color = AmberGold, style = MaterialTheme.typography.labelLarge)
+                        if (isHost) {
+                            CartoonButton(
+                                text = "НАЧАТЬ РАУНД",
+                                icon = Icons.Default.PlayArrow,
+                                colorTop = MintBright,
+                                colorBottom = MintDark,
+                                contentColor = TextDark,
+                                modifier = Modifier.weight(0.62f),
+                                testTag = "start_match_btn",
+                                onClick = onStartMatch
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = IndigoCard.copy(alpha = 0.9f),
+                                modifier = Modifier.weight(0.62f).height(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("Ждём старта...", color = AmberGold, style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
+                    }
+                }
+
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.49f)
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            codeBanner()
+                            mapSelector()
+                            botSwitch()
+                            Spacer(Modifier.weight(1f, fill = true))
+                            lobbyActions()
+                        }
+                        Column(
+                            modifier = Modifier.weight(0.51f).fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            playersHeader()
+                            playersList(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        codeBanner()
+                        mapSelector()
+                        botSwitch()
+                        playersHeader()
+                        playersList(Modifier.weight(1f).fillMaxWidth())
+                        lobbyActions()
                     }
                 }
             }

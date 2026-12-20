@@ -138,12 +138,12 @@ fun GameplayScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = if (isCompactHeight) 6.dp else 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
             // Left: Role + Found counter + Stamina
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 5.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -168,8 +168,18 @@ fun GameplayScreen(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                     }
+                    if (isCompactHeight && roomCode != null) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = IndigoDeep.copy(alpha = 0.65f)) {
+                            Text(
+                                "Комната: $roomCode",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CyanElectric,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
-                if (roomCode != null) {
+                if (!isCompactHeight && roomCode != null) {
                     Surface(shape = RoundedCornerShape(10.dp), color = IndigoDeep.copy(alpha = 0.65f)) {
                         Text(
                             "Комната: $roomCode",

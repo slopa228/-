@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -68,56 +72,59 @@ fun CharacterScreen(
     val activeChar = GameCatalog.characterById(selectedCharId)
     val activeGadget = GameCatalog.specialItemById(equippedGadgetId)
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            ScreenTopBar(title = "Персонаж", coins = profile?.coins ?: 0L, onBack = onBack)
-        }
+        val isLandscape = maxWidth > maxHeight
+        val topBarH = if (isLandscape) 54.dp else 64.dp
 
-        // Interactive 360° swipe zone showing the live 3D character!
-        Box(
-            modifier = Modifier
-                .weight(0.45f)
-                .fillMaxWidth()
-                .pointerInput(Unit) {
+        val previewPane: @Composable (Modifier) -> Unit = { mod ->
+            Box(
+                modifier = mod.pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
                         onDragRotate(dragAmount.x, dragAmount.y)
                     }
                 },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Surface(
-                color = IndigoDeep.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .padding(bottom = 10.dp)
-                    .border(1.2.dp, Color(activeChar.rarity.colorHex).copy(alpha = 0.8f), RoundedCornerShape(50))
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Text(
-                    text = "${activeChar.emoji} ${activeChar.nameRu} (${activeChar.rarity.titleRu}) • ${activeGadget?.let { "${it.emoji} ${it.nameRu}" } ?: "Свайпните для вращения"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (activeChar.rarity == com.example.model.SkinRarity.MYTHIC) Color(0xFFFFD700) else CyanElectric,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
+                Surface(
+                    color = IndigoDeep.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .border(1.2.dp, Color(activeChar.rarity.colorHex).copy(alpha = 0.8f), RoundedCornerShape(50))
+                ) {
+                    Text(
+                        text = if (isLandscape) {
+                            "${activeChar.emoji} ${activeChar.nameRu} • ${activeChar.rarity.titleRu}"
+                        } else {
+                            "${activeChar.emoji} ${activeChar.nameRu} (${activeChar.rarity.titleRu}) • ${activeGadget?.let { "${it.emoji} ${it.nameRu}" } ?: "Свайпните для вращения"}"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (activeChar.rarity == com.example.model.SkinRarity.MYTHIC) Color(0xFFFFD700) else CyanElectric,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 
-        Surface(
-            modifier = Modifier.weight(0.55f).fillMaxWidth(),
-            color = IndigoDeep.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        val optionsPane: @Composable (Modifier, RoundedCornerShape) -> Unit = { mod, shape ->
+            Surface(
+                modifier = mod,
+                color = IndigoDeep.copy(alpha = 0.92f),
+                shape = shape
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = if (isLandscape) 12.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
+                ) {
                 // 25 Characters
                 Text("Герои (${ownedChars.size}/${GameCatalog.characters.size})", style = MaterialTheme.typography.titleMedium, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
                 LazyRow(
@@ -204,7 +211,29 @@ fun CharacterScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().height(topBarH)) {
+                ScreenTopBar(title = "Персонаж", coins = profile?.coins ?: 0L, onBack = onBack)
+            }
+            if (isLandscape) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    previewPane(Modifier.weight(0.38f).fillMaxSize())
+                    optionsPane(
+                        Modifier.weight(0.62f).fillMaxSize(),
+                        RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)
+                    )
+                }
+            } else {
+                previewPane(Modifier.weight(0.45f).fillMaxWidth())
+                optionsPane(
+                    Modifier.weight(0.55f).fillMaxWidth(),
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                )
             }
         }
     }
